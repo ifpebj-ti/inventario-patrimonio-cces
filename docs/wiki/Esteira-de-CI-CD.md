@@ -45,6 +45,10 @@ flowchart TD
 | Wiki | Push em `main` com mudança em `docs/wiki` sincroniza a GitHub Wiki. |
 | Fechamento de issues | O GitHub fecha a issue vinculada quando o PR entra em `main`. |
 
+## DAST com OWASP ZAP
+
+No fim da release, depois do `deploy-production` e somente se o deploy aconteceu, o job `zap-baseline-production` roda um scan passivo do OWASP ZAP contra o front e a API de produção. O workflow `DAST (OWASP ZAP)` (`dast.yml`, manual e semanal) roda o scan ativo da API num stack efêmero. Ambos são informativos, enviam SARIF ao Security → Code scanning (categorias `zap-*`) e guardam HTML/JSON por 14 dias. Veja [DAST com OWASP ZAP](DAST-com-OWASP-ZAP.md) e o [ADR 0011](../architecture/adr/0011-dast-com-owasp-zap.md).
+
 ## Execução Sensível ao Escopo da Mudança
 
 Nem toda PR precisa consumir o mesmo tempo de runner. A esteira identifica os arquivos alterados antes de iniciar validações custosas:

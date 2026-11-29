@@ -62,6 +62,7 @@ O repositório executa, em todo pull request para a `main`:
 
 - **SAST:** Semgrep (`p/default`), bloqueante;
 - **SCA e contêineres:** Trivy, que bloqueia segredos e vulnerabilidades `HIGH` e `CRITICAL`, e Dependabot para npm, Gradle e GitHub Actions;
+- **DAST:** OWASP ZAP, informativo (baseline passivo em produção após cada release e scan ativo semanal da API num stack efêmero), com resultados no Code Scanning;
 - **Segredos:** Secretlint, bloqueante, e hook de pre-commit local;
 - **Commits e rastreabilidade:** Commitlint e validação de issue vinculada no PR.
 
