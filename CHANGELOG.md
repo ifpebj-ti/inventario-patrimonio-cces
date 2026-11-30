@@ -30,6 +30,7 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 ### Fixed
 
+- Frontend: o escaneamento (câmera, campo manual e leitor USB/Bluetooth) descarta caracteres de controle e prefixos de leitor antes de procurar o item. Etiquetas que chegavam como `^[c<código>` (ESC + `c` na frente) ou `]Q1<código>` (identificador AIM) davam "não pertence a este inventário". Função `scanCodeCandidates` em `src/lib/scan-code.ts`, com testes unitários.
 - Backend (FIN-09): excluir um item (ou limpar o inventário, ou excluir o inventário) com histórico de validação não responde mais `500` por violação da FK da auditoria: o serviço confere o histórico antes de tocar no banco e, se um item recebe validação no meio da exclusão, a resposta é `409`. A limpeza deixa de travar por causa de um único item validado.
 - Frontend: a página do inventário não bloqueia mais a importação só porque há itens (o servidor recusa com o motivo quando há itens sem conferência); a limpeza mostra quantos itens permaneceram e recarrega a lista; excluir um item com histórico mostra o motivo do servidor.
 - Backend (FIN-03 e parte da FIN-14): item validado ou de inventário finalizado só aceita observações. `PUT /item/{id}` recusa com `409` a mudança de código, descrição, responsável, valor ou sala nesses casos; antes só a mudança de `isValid` era barrada, e um gestor podia, por exemplo, trocar o valor de um bem de um inventário concluído sem deixar rastro.
