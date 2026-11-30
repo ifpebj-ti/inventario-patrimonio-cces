@@ -25,18 +25,27 @@ function stripAimIdentifier(value: string): string {
 /**
  * Candidatos de código a procurar, do mais provável ao menos provável, sem repetição.
  *
- * 1. Sequências de escape removidas por inteiro ("^[c" some).
- * 2. Só os caracteres de controle removidos (o "c" depois do ESC é mantido). Existe porque um
- *    ESC sozinho na frente de um código que começa com "c" (comum num UUID) seria apagado por
- *    engano no candidato 1.
+ * 1. Sequências de escape removidas por inteiro ("^[c" some) e prefixo AIM removido.
+ * 2. Só os caracteres de controle removidos (o "c" depois do ESC é mantido) e prefixo AIM
+ *    removido. Existe porque um ESC sozinho na frente de um código que começa com "c" seria
+ *    apagado por engano no candidato 1.
+ * 3. Só os caracteres de controle removidos, sem mexer em prefixo AIM. Existe para um código
+ *    legítimo que por acaso comece com "]" + letra + caractere não ser cortado por engano.
+ *
+ * Não assume formato do código (tamanho, só dígitos, letras): só descarta o que não é conteúdo.
  */
 export function scanCodeCandidates(raw: string): string[] {
-  const withoutSequences = stripAimIdentifier(
-    raw.replace(ESCAPE_SEQUENCE, '').replace(CONTROL_CHARS, '').trim(),
-  )
-  const withoutControls = stripAimIdentifier(
-    raw.replace(CONTROL_CHARS, '').trim(),
-  )
+  const withoutControls = raw.replace(CONTROL_CHARS, '').trim()
+  const withoutSequences = raw
+    .replace(ESCAPE_SEQUENCE, '')
+    .replace(CONTROL_CHARS, '')
+    .trim()
 
-  return [...new Set([withoutSequences, withoutControls])].filter(Boolean)
+  return [
+    ...new Set([
+      stripAimIdentifier(withoutSequences),
+      stripAimIdentifier(withoutControls),
+      withoutControls,
+    ]),
+  ].filter(Boolean)
 }

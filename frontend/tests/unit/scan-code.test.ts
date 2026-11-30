@@ -46,3 +46,14 @@ test('scan: preserva acentos, espaços internos e URLs', () => {
     `https://x.test/item/${UUID}`,
   ])
 })
+
+test('scan: não assume formato — letras, tamanhos variados e hífens passam intactos', () => {
+  for (const code of ['123456', '12345678', 'AB-1234', 'PAT.0042/7']) {
+    assert.deepEqual(scanCodeCandidates(code), [code])
+  }
+})
+
+test('scan: código legítimo no formato do prefixo AIM continua entre os candidatos', () => {
+  const candidates = scanCodeCandidates(']A1234')
+  assert.ok(candidates.includes(']A1234'))
+})
