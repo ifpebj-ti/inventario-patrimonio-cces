@@ -111,7 +111,7 @@ Os testes rodam no workflow `Quality`, para PRs que alteram a respectiva aplica�
 | Cobertura do frontend | Não há medição nem meta numérica para o frontend. Os 93,4% são do backend. |
 | Badge de cobertura | Não há badge no README. |
 | Integração frontend + backend | Os E2E do frontend usam API simulada e os do backend não passam pela interface. Nenhum teste automatizado exercita as duas pontas juntas. |
-| Testes de segurança dinâmicos | A esteira tem análise estática (Semgrep, CodeQL) e scan de dependências e imagens (Trivy), mas não há teste dinâmico da API em execução. |
+| Testes de segurança dinâmicos | Cobertos de forma informativa pelo OWASP ZAP (baseline passivo em produção após cada release e scan ativo da API num stack efêmero toda semana), conforme [DAST com OWASP ZAP](DAST-com-OWASP-ZAP.md). Ainda não bloqueiam o merge nem a release. |
 | Testes de carga | Não existem. |
 
 ## Histórico

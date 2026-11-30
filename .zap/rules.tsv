@@ -1,0 +1,10 @@
+# Regras do OWASP ZAP (formato: <id-da-regra>	<IGNORE|INFO|WARN|FAIL>	<comentário>)
+# Usado por zap-baseline.py/zap-api-scan.py via -c. Sem uma linha aqui o padrão é WARN.
+# Ao decidir bloquear a esteira, troque WARN por FAIL nas regras relevantes e remova a flag -I do workflow.
+#
+# Falsos positivos conhecidos do stack efêmero (docker compose, SEM Nginx): os headers de segurança
+# vêm do Nginx (infra/nginx/app-vm/snippets/headers-*.conf), então ficam ausentes nesse ambiente.
+10020	WARN	(Anti-clickjacking Header) avaliado em produção; no stack efêmero use IGNORE se aparecer sem Nginx
+10021	WARN	(X-Content-Type-Options) idem
+10038	WARN	(Content Security Policy Header Not Set) idem
+10049	IGNORE	(Non-Storable Content) informativo, sem ação

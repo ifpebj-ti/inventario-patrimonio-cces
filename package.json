@@ -7,7 +7,7 @@
     "prepare": "husky",
     "lint:web": "npm --prefix frontend run lint",
     "test:backend": "cd backend && gradlew.bat test",
-    "test:github": "node --test .github/scripts/github/*.test.js",
+    "test:github": "node --test .github/scripts/github/*.test.js .github/scripts/zap/*.test.js .github/scripts/release/*.test.js",
     "secretlint": "secretlint \"**/*\" --secretlintrc .secretlintrc.json --maskSecrets",
     "commitlint": "commitlint --from HEAD~1 --to HEAD --verbose"
   },

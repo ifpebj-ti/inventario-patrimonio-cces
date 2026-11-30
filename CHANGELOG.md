@@ -21,6 +21,7 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 ### Added
 
+- CI: OWASP ZAP (DAST) na esteira. O job `zap-baseline-production` do `release.yml` roda um scan passivo em produção depois do deploy (só se o deploy ocorreu; `deploy-production.js` passa a expor `deployed`), e o workflow `dast.yml` roda um scan ativo da API num stack efêmero, manual e semanal. Resultados vão para o Code Scanning (SARIF, conversor em `.github/scripts/zap/`) e para artifacts por 14 dias. Gate informativo; regras em `.zap/rules.tsv`. Documentação em `docs/wiki/DAST-com-OWASP-ZAP.md` e ADR 0011.
 - Backend (FIN-08): `POST /auth/logout` encerra no servidor a sessão do token enviado (`204`), sem afetar os tokens de outros dispositivos da mesma conta. O `jti` fica numa denylist até o token expirar, e o `SecurityFilter` a consulta junto da checagem de conta desativada; os registros já expirados são apagados a cada logout. O prazo do token é `security.token.ttl` (padrão `PT8H`).
 - Frontend: "Sair" avisa o servidor (`POST /auth/logout`, melhor esforço) antes de apagar o cookie, e o cookie passa a durar 8 h, como o token.
 - Backend (FIN-07): `PATCH /item/{id}/not-found` marca um item pendente como não localizado, com motivo obrigatório (até 255 caracteres). Exige poder operar o inventário e inventário aberto; o motivo grava `MARKED_NOT_FOUND` na auditoria do item e vira uma observação. O item conta como conferido para finalizar, fica travado como o validado (só observações, não valida direto) e só o gestor o devolve a pendente.
