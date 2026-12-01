@@ -33,6 +33,7 @@ import { useAdministrationAccess } from '@/contexts/AdministrationAccess'
 import { useInventorySector } from '@/hooks/useInventorySector'
 import { useSectorRooms } from '@/hooks/useSectorRooms'
 import { getSpreadsheetFailure } from '@/commons/utils/spreadsheet'
+import { scanCodeCandidates } from '@/lib/scan-code'
 
 export default function Inventory() {
   const { id } = useParams()
@@ -266,7 +267,9 @@ export default function Inventory() {
   // Callback acionado quando a câmera lê com sucesso um código de barras ou QR Code
   const handleScanSuccess = useCallback(
     async (decodedCode: string) => {
-      const rawCode = decodedCode.replace(/[\r\n\t]/g, '').trim()
+      // Remove caracteres de controle (ex.: "^[c" = ESC + c) e prefixos de leitor (ex.: "]Q1").
+      const candidates = scanCodeCandidates(decodedCode)
+      const rawCode = candidates[0] ?? ''
       if (!rawCode || scanBlocked) return
 
       // Debounce de 1.5s para evitar avisos repetidos caso ocorram disparos simultâneos
@@ -279,46 +282,57 @@ export default function Inventory() {
       }
       lastScannedRef.current = { code: rawCode, time: now }
 
-      const cleanCode = rawCode.toLowerCase()
-      const digitsOnly = cleanCode.replace(/\D/g, '')
-      const strippedZeros = cleanCode.replace(/^0+/, '')
+      // 1. Busca flexível do item correspondente na lista do inventário atual, testando cada
+      // candidato de código (do mais provável ao menos provável).
+      const findItemByCode = (candidate: string) => {
+        const cleanCode = candidate.toLowerCase()
+        const digitsOnly = cleanCode.replace(/\D/g, '')
+        const strippedZeros = cleanCode.replace(/^0+/, '')
 
-      // 1. Busca flexível do item correspondente na lista do inventário atual
-      const foundItem = itemData.find((item) => {
-        const itemCode = (item.code || '').trim().toLowerCase()
-        const itemId = String(item.id)
-        const itemDigits = itemCode.replace(/\D/g, '')
-        const itemStrippedZeros = itemCode.replace(/^0+/, '')
-        const itemQr = (item.qrCode || item.qr_code || '').trim().toLowerCase()
+        return itemData.find((item) => {
+          const itemCode = (item.code || '').trim().toLowerCase()
+          const itemId = String(item.id)
+          const itemDigits = itemCode.replace(/\D/g, '')
+          const itemStrippedZeros = itemCode.replace(/^0+/, '')
+          const itemQr = (item.qrCode || item.qr_code || '')
+            .trim()
+            .toLowerCase()
 
-        // 1.1 Casamento exato por código ou ID
-        if (itemCode === cleanCode || itemId === cleanCode) return true
+          // 1.1 Casamento exato por código ou ID
+          if (itemCode === cleanCode || itemId === cleanCode) return true
 
-        // 1.2 Casamento por QR Code UUID
-        if (itemQr && itemQr === cleanCode) return true
+          // 1.2 Casamento por QR Code UUID
+          if (itemQr && itemQr === cleanCode) return true
 
-        // 1.3 Casamento sem zeros à esquerda (ex: etiqueta com "0052731" e sistema com "52731")
-        if (
-          strippedZeros &&
-          itemStrippedZeros &&
-          strippedZeros === itemStrippedZeros
-        ) {
-          return true
-        }
+          // 1.3 Casamento sem zeros à esquerda (ex: etiqueta com "0052731" e sistema com "52731")
+          if (
+            strippedZeros &&
+            itemStrippedZeros &&
+            strippedZeros === itemStrippedZeros
+          ) {
+            return true
+          }
 
-        // 1.4 Casamento numérico direto (se ambos tiverem dígitos)
-        if (digitsOnly && itemDigits && digitsOnly === itemDigits) return true
+          // 1.4 Casamento numérico direto (se ambos tiverem dígitos)
+          if (digitsOnly && itemDigits && digitsOnly === itemDigits) return true
 
-        // 1.5 Casamento caso o scanner retorne URL
-        if (
-          cleanCode.endsWith(`/${itemCode}`) ||
-          cleanCode.endsWith(`/${itemId}`)
-        ) {
-          return true
-        }
+          // 1.5 Casamento caso o scanner retorne URL
+          if (
+            cleanCode.endsWith(`/${itemCode}`) ||
+            cleanCode.endsWith(`/${itemId}`)
+          ) {
+            return true
+          }
 
-        return false
-      })
+          return false
+        })
+      }
+
+      let foundItem: Item | undefined
+      for (const candidate of candidates) {
+        foundItem = findItemByCode(candidate)
+        if (foundItem) break
+      }
 
       if (foundItem && foundItem.validationStatus === 'NAO_LOCALIZADO') {
         // Item marcado como não localizado e achado depois: só o gestor desfaz a marcação, então
