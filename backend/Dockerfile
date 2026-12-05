@@ -1,4 +1,5 @@
-FROM eclipse-temurin:21-jdk AS builder
+# O JAR nao depende de arquitetura: compila na do runner, sem emulacao QEMU.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk AS builder
 WORKDIR /app
 
 COPY gradlew .
