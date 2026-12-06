@@ -10,8 +10,27 @@
 [![Stars](https://img.shields.io/github/stars/ifpebj-ti/inventario-patrimonio-cces?style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/stargazers)
 [![Quality](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/quality.yml)
 [![Security scans](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/security-scans.yml/badge.svg?branch=main)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/security-scans.yml)
+[![Cobertura do backend](https://img.shields.io/endpoint?style=flat-square&url=https%3A%2F%2Fgithub.com%2Fifpebj-ti%2Finventario-patrimonio-cces%2Freleases%2Flatest%2Fdownload%2Fcoverage-backend.json)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/releases/latest)
 
 Inventarium e um monorepo do projeto academico de gerenciamento de inventário. Ele agrupa a API backend, a aplicação web e a documentação do produto.
+
+## Protótipo
+
+Protótipo das telas no Figma: [Gerência de inventários](https://www.figma.com/design/HOwIU8CU44KSFvr5jJ7nS6/Gerencia-de-invent%C3%A1rios).
+
+## Equipe e papéis
+
+| Integrante | GitHub | Papel |
+| --- | --- | --- |
+| Pedro Lira | [viniciuspdre](https://github.com/viniciuspdre) | DevOps e infraestrutura |
+| Lucas Silva | [Lucasjapa](https://github.com/Lucasjapa) | Backend e banco de dados |
+| Camille Maria | [CamilleMariaa](https://github.com/CamilleMariaa) | Frontend, UX e UI |
+
+## Gestão do projeto
+
+- Backlog e andamento: [GitHub Projects](https://github.com/orgs/ifpebj-ti/projects/45) (acesso para membros da organização).
+- Tarefas, bugs e melhorias: [issues](https://github.com/ifpebj-ti/inventario-patrimonio-cces/issues).
+- Entregas: [releases](https://github.com/ifpebj-ti/inventario-patrimonio-cces/releases) e [CHANGELOG](CHANGELOG.md).
 
 ## Estrutura
 
