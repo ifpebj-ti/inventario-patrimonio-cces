@@ -129,13 +129,31 @@ jobs:
         run: npm ci
 
       - name: Test form validations
-        run: npm run test:unit
+        run: mkdir -p test-reports && node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-reports/unit.xml tests/unit/*.test.ts
 
       - name: Install browser
         run: npx playwright install --with-deps chromium
 
       - name: Test spreadsheet workflow
         run: npm run test:e2e
+
+      - name: Summarize frontend tests
+        if: always()
+        run: |
+          node ../.github/scripts/tests/summarize.js --title "Testes do frontend" \
+            --suite "Unitários=test-reports/unit.xml" \
+            --suite "Ponta a ponta=test-reports/e2e.xml" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload frontend test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: frontend-test-report
+          path: |
+            frontend/test-reports
+            frontend/playwright-report
+          retention-days: 14
+          if-no-files-found: warn
 
       - name: Upload browser traces
         if: failure()
@@ -178,6 +196,13 @@ jobs:
       # Gate de cobertura: falha se a cobertura de linhas ficar abaixo de 80% (backend/build.gradle).
       - name: Run backend tests and coverage gate
         run: ./gradlew test jacocoTestCoverageVerification --no-daemon --console=plain
+
+      - name: Summarize backend tests and coverage
+        if: always()
+        run: |
+          node ../.github/scripts/tests/summarize.js --title "Testes do backend" \
+            --suite "Unitários, integração e E2E=build/test-results/test" \
+            --jacoco build/reports/jacoco/test >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Upload test report
         if: always()

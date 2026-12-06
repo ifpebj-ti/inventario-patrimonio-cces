@@ -139,6 +139,46 @@ jobs:
           RELEASE_NOTES_PATH: ${{ steps.notes.outputs.path }}
         run: node .github/scripts/release/publish-github-release.js
 
+  # Roda em paralelo e nao e dependencia do deploy: um teste instavel nao segura a entrega.
+  test-report:
+    name: Test report
+    needs: release
+    if: needs.release.outputs.skip != 'true'
+    uses: ./.github/workflows/test-report.yml
+    with:
+      ref: ${{ needs.release.outputs.tag }}
+    permissions:
+      contents: read
+
+  attach-test-report:
+    name: Attach test report to the release
+    needs:
+      - release
+      - publish-github-release
+      - test-report
+    # always(): anexa mesmo com teste falhando, desde que a GitHub Release exista.
+    if: always() && needs.publish-github-release.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download test report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: test-report
+          path: test-report
+
+      - name: Upload to the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release.outputs.tag }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cp test-report/RESUMO.md "test-report-${TAG}.md"
+          (cd test-report && zip -qr "../test-report-${TAG}.zip" .)
+          gh release upload "${TAG}" "test-report-${TAG}.zip" "test-report-${TAG}.md" --clobber
+
   deploy-production:
     name: Deploy to production
     needs:
