@@ -93,3 +93,51 @@ test('sair funciona mesmo quando o servidor recusa o logout', async ({
   await expect(page).toHaveURL(/\/$/)
   expect(await tokenCookie(page)).toBeUndefined()
 })
+
+// O ambiente de teste é HTTP: o cookie não pode sair com Secure aqui (o caso HTTPS está no teste
+// unitário de sessionCookieOptions).
+test('entrar com usuário e senha grava o cookie da sessão', async ({
+  page,
+}) => {
+  await setup(page, () => undefined)
+  await page.context().clearCookies()
+  await page.route('http://127.0.0.1:18080/auth/login', (route) => {
+    const headers = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    }
+    if (route.request().method() === 'OPTIONS')
+      return route.fulfill({ status: 204, headers })
+    return route.fulfill({
+      status: 200,
+      headers,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        token: TOKEN,
+        user: {
+          id: 7,
+          name: 'Pessoa',
+          email: 'pessoa@example.com',
+          administrator: true,
+          sectorIds: [],
+          allocations: [],
+        },
+      }),
+    })
+  })
+
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Entrar com usuário e senha' }).click()
+  await page.getByLabel('Usuário').fill('admin')
+  await page.getByLabel('Senha').fill('senha-de-teste')
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+
+  await expect(page).toHaveURL(/\/dashboard$/)
+  const cookie = await tokenCookie(page)
+  expect(cookie).toMatchObject({
+    value: TOKEN,
+    path: '/',
+    sameSite: 'Lax',
+    secure: false,
+  })
+})
