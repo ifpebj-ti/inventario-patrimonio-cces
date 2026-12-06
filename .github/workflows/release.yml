@@ -176,6 +176,11 @@ jobs:
           cp test-report/RESUMO.md "test-report-${TAG}.md"
           (cd test-report && zip -qr "../test-report-${TAG}.zip" .)
           gh release upload "${TAG}" "test-report-${TAG}.zip" "test-report-${TAG}.md" --clobber
+          # Nome fixo: o selo do README le este arquivo da ultima release.
+          badge="$(find test-report -name coverage-backend.json | head -n 1)"
+          if [ -n "${badge}" ]; then
+            gh release upload "${TAG}" "${badge}" --clobber
+          fi
 
   deploy-production:
     name: Deploy to production

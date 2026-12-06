@@ -121,6 +121,10 @@ O Trivy mantém no SARIF todos os achados para auditoria, inclusive `LOW` e `MED
 
 Relatórios brutos não devem ser commitados a cada execução. Eles são dados transitórios, podem crescer rapidamente e podem revelar detalhes de dependências ou caminhos internos. A evidência operacional fica nos artifacts e no Code Scanning; uma retenção versionada separada só deve ser criada se houver exigência formal de auditoria.
 
+## Selo de cobertura
+
+A cada release o workflow `Test report` calcula a cobertura de linhas do backend e anexa `coverage-backend.json` à GitHub Release. O selo do README lê o arquivo da **última** release pelo shields.io. Limitações: o valor é o da última release, não o da `main` em andamento; se os testes falharem nessa release, o relatório do JaCoCo não é gerado e o selo fica indisponível. O frontend ainda não tem medição de cobertura.
+
 ## Relatórios de Teste
 
 Os resultados dos testes ficam visíveis em três lugares, como já acontece com os scans de segurança. Nenhum relatório é commitado no repositório.
