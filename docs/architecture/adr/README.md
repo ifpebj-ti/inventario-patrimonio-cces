@@ -46,6 +46,7 @@ Um ADR não deve ser reescrito para esconder uma decisao antiga. Caso a decisao 
 | [0009](./0009-load-balancer-e-waf-da-oci.md) | Load Balancer e WAF da OCI na frente da aplicação | Accepted |
 | [0010](./0010-gates-bloqueantes-de-semgrep-e-cobertura.md) | Gates bloqueantes de Semgrep e de cobertura de testes na CI | Accepted |
 | [0011](./0011-dast-com-owasp-zap.md) | DAST com OWASP ZAP no fim da esteira | Accepted |
+| [0012](./0012-gate-bloqueante-no-scan-ativo-do-zap.md) | Gate bloqueante no scan ativo do OWASP ZAP | Accepted |
 
 ## Template
 
