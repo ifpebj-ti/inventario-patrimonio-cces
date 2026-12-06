@@ -22,7 +22,7 @@ Restrições: projeto acadêmico com custo baixo; nenhum segredo (webhook, e-mai
 4. **Dois níveis (`warning` e `critical`)**, com inibição: o crítico de um recurso silencia o aviso do mesmo recurso e da mesma VM. Críticos se repetem a cada 30 minutos; os demais, a cada hora.
 5. **Heartbeat no lugar de um verificador externo.** O alerta `Watchdog` (sempre ativo) vira uma mensagem a cada 4 horas no Discord. **Silêncio por mais de 4 horas significa que a própria observabilidade caiu.** Um verificador externo à OCI foi avaliado e adiado (ver Alternativas).
 6. **Cardinalidade controlada.** Host e método HTTP vêm do cliente; só viram rótulo se estiverem numa lista fechada (o resto vira `outro`), e IP, URI e User-Agent nunca viram rótulo. O Alloy lê o log a partir do fim (`tail_from_end`) para o histórico não virar um falso pico.
-7. **Recarga sem perda de dados.** O bootstrap garante o arquivo do webhook antes do `up` (o Docker criaria um diretório se ele faltasse) e envia `SIGHUP` ao Prometheus, ao Alertmanager e ao blackbox, porque mudar um arquivo montado não recria o container.
+7. **Recarga sem perda de dados.** O bootstrap garante o arquivo do webhook antes do `up` (o Docker criaria um diretório se ele faltasse) e **reinicia** o Prometheus, o Alertmanager e o blackbox, porque mudar um arquivo montado não recria o container. `SIGHUP` não serve: a cópia apaga e recria os arquivos (outro inode) e o container em execução continuaria vendo os antigos, o que deixou o Prometheus sem regras num teste real; os dados ficam nos volumes.
 
 Os limiares são **iniciais** (CPU 85%/95%, memória 85%/93%, disco 80%/90%, 5xx acima de 5%, p95 acima de 1,5 s, mais de 40 requisições por segundo no Nginx) e devem ser ajustados com os dados reais.
 

@@ -76,10 +76,12 @@ docker compose --env-file "$ENV_FILE" -f docker-compose.observability.yml config
 log "subindo a stack (baixa as imagens na primeira vez)"
 docker compose --env-file "$ENV_FILE" -f docker-compose.observability.yml up -d --remove-orphans
 
-# Regras, scrapes e rotas mudam por arquivo montado: o "up" nao recria um container cujo compose nao mudou.
-# SIGHUP recarrega a configuracao sem perder dados (uma configuracao invalida e recusada e a anterior segue valendo).
-log "recarregando Prometheus, Alertmanager e blackbox"
-docker compose --env-file "$ENV_FILE" -f docker-compose.observability.yml kill -s SIGHUP prometheus alertmanager blackbox
+# Regras, scrapes e rotas mudam por arquivo montado, e o "up" nao recria um container cujo compose nao mudou.
+# Reiniciar (e NAO enviar SIGHUP): a copia acima apaga e recria os diretorios e arquivos, o que troca o inode, e um
+# container em execucao continua enxergando o inode antigo (ja apagado) ate o mount ser refeito, o que so o restart
+# faz. Com SIGHUP o Prometheus recarregaria uma pasta de regras vazia. Os dados ficam nos volumes.
+log "reiniciando Prometheus, Alertmanager e blackbox para carregar a configuracao nova"
+docker compose --env-file "$ENV_FILE" -f docker-compose.observability.yml restart prometheus alertmanager blackbox
 
 # O Grafana so le o provisionamento (datasources e dashboards) ao iniciar, e o compose nao reinicia um
 # container cujo compose nao mudou. Sem isto, um dashboard novo copiado acima nao aparece.

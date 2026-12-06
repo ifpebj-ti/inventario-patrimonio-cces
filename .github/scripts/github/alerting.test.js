@@ -231,11 +231,15 @@ test("the bootstrap prepares the webhook secret file before starting the stack",
   assert.match(script, /nao foi configurado/);
 });
 
-test("the bootstrap reloads Prometheus, Alertmanager and blackbox after the stack is up", () => {
+test("the bootstrap restarts Prometheus, Alertmanager and blackbox (never SIGHUP: the copy replaces the inodes)", () => {
   const script = read(vmScripts, "bootstrap-observability.sh");
   const up = script.indexOf("up -d");
-  const reload = script.search(/kill -s SIGHUP prometheus alertmanager blackbox/);
-  assert.ok(up > 0 && reload > up, "o SIGHUP deve vir depois do up -d");
+  const reload = script.search(/ restart prometheus alertmanager blackbox/);
+  assert.ok(up > 0 && reload > up, "o restart deve vir depois do up -d");
+  const code = lines(script)
+    .filter((line) => !line.trimStart().startsWith("#"))
+    .join(" ");
+  assert.doesNotMatch(code, /SIGHUP|kill -s HUP/, "SIGHUP nao refaz o bind mount e carregaria regras vazias");
 });
 
 test("set-discord-webhook.sh validates the format, never echoes the URL and keeps the inode", () => {

@@ -661,7 +661,7 @@ infra/scripts/deploy-observability.sh <IP_RESERVADO>      # Prometheus, Alertman
 infra/scripts/deploy-alloy.sh app <IP_RESERVADO>          # Alloy da VM da aplicação passa a ler o access.log do Nginx
 ```
 
-O `bootstrap-observability.sh` cria o arquivo de segredo vazio (0600, dono 65534) **antes** de subir o compose, porque o Docker criaria um diretório no lugar se ele não existisse, e recarrega Prometheus, Alertmanager e blackbox com `SIGHUP` (uma configuração inválida é recusada e a anterior continua valendo). Enquanto o webhook não for gravado, o bootstrap avisa que os alertas não serão entregues.
+O `bootstrap-observability.sh` cria o arquivo de segredo vazio (0600, dono 65534) **antes** de subir o compose, porque o Docker criaria um diretório no lugar se ele não existisse, e **reinicia** Prometheus, Alertmanager e blackbox para carregarem a configuração nova (um `SIGHUP` não basta: a cópia recria os arquivos e o container continuaria vendo os antigos; os dados ficam nos volumes). Enquanto o webhook não for gravado, o bootstrap avisa que os alertas não serão entregues.
 
 **3. Gravar o webhook na VM.** Interativo (a URL não aparece na tela nem no histórico):
 
