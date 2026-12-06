@@ -26,6 +26,13 @@ test("so o job que anexa o relatorio escreve no repositorio", () => {
   assert.doesNotMatch(read(".github/workflows/test-report.yml"), /: write/);
 });
 
+test("o relatorio nao faz checkout de ref informada por quem dispara", () => {
+  const report = read(".github/workflows/test-report.yml");
+
+  assert.doesNotMatch(report, /inputs\./);
+  assert.match(report, /ref: \$\{\{ github\.event_name == 'pull_request_target' && 'main' \|\| '' \}\}/);
+});
+
 test("os checks obrigatorios do ruleset mantem o nome", () => {
   const quality = read(".github/workflows/quality.yml");
 

@@ -129,13 +129,13 @@ Os resultados dos testes ficam visíveis em três lugares, como já acontece com
 | --- | --- | --- | --- |
 | Resumo da execução (aba *Summary* do workflow) | Tabela com testes, falhas, ignorados, tempo e cobertura do backend | Em `Quality` e `Infra CI`, a cada PR que roda a suíte | A mesma da execução |
 | Artefatos `backend-test-report`, `backend-coverage-report`, `frontend-test-report`, `scripts-test-report` | HTML do JUnit/JaCoCo, HTML do Playwright e XML JUnit | Mesmo momento, também quando o teste passa | 14 dias |
-| Assets da GitHub Release: `test-report-vX.Y.Z.zip` e `.md` | Todas as suítes rodadas na tag publicada | A cada release | Permanente |
+| Assets da GitHub Release: `test-report-vX.Y.Z.zip` e `.md` | Todas as suítes rodadas na `main` logo após o merge; o resumo registra o commit | A cada release | Permanente |
 
 Como funciona:
 
 - `.github/scripts/tests/summarize.js` lê os XML JUnit (Gradle, Playwright e `node:test`) e o XML do JaCoCo e gera o Markdown.
-- `.github/workflows/test-report.yml` roda backend, frontend e scripts em uma ref e monta o artefato `test-report` (90 dias). O workflow `Release` o chama na tag e o job `attach-test-report` anexa o pacote à GitHub Release. Também pode ser disparado manualmente em *Actions > Test report > Run workflow*.
-- O relatório **não bloqueia o deploy**. Se um teste falhar na tag, o deploy segue, o pacote é anexado mostrando a falha e a execução da release fica vermelha.
+- `.github/workflows/test-report.yml` roda backend, frontend e scripts e monta o artefato `test-report` (90 dias). O workflow `Release` o chama após o merge e o job `attach-test-report` anexa o pacote à GitHub Release. Também pode ser disparado manualmente em *Actions > Test report > Run workflow*.
+- O relatório **não bloqueia o deploy**. Se um teste falhar, o deploy segue, o pacote é anexado mostrando a falha e a execução da release fica vermelha.
 
 Para gerar localmente, na raiz do repositório:
 
@@ -143,7 +143,7 @@ Para gerar localmente, na raiz do repositório:
 node .github/scripts/tests/summarize.js --suite "Backend=backend/build/test-results/test" --jacoco backend/build
 ```
 
-Limitações: o frontend não mede cobertura; como os testes da release rodam na mesma execução, a próxima release só começa depois deles (fila `release-main`).
+Limitações: o workflow não aceita uma ref como entrada (evita executar código não revisado em contexto privilegiado), então um merge feito nos minutos entre a tag e o teste entraria no relatório; o frontend não mede cobertura; como os testes da release rodam na mesma execução, a próxima release só começa depois deles (fila `release-main`).
 
 ## Changelog e Imagens Multi-Arquitetura
 

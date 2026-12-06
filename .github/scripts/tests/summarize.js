@@ -18,8 +18,16 @@ function listFiles(target) {
 }
 
 // CDATA e comentarios podem conter texto parecido com XML (saida dos testes).
-const readXml = (file) =>
-  fs.readFileSync(file, "utf8").replace(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/g, "");
+function readXml(file) {
+  let xml = fs.readFileSync(file, "utf8");
+  let previous;
+  // Repete ate estabilizar: remover um trecho pode formar outro marcador.
+  do {
+    previous = xml;
+    xml = xml.replace(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/g, "");
+  } while (xml !== previous);
+  return xml;
+}
 
 function readJUnit(target) {
   const total = { tests: 0, failures: 0, skipped: 0, seconds: 0 };

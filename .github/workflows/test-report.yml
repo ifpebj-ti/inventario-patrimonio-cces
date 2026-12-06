@@ -1,21 +1,12 @@
 name: Test report
 
-# Roda todas as suites em uma ref e junta os relatorios em um pacote. O workflow Release o chama na
-# tag publicada e anexa o pacote a GitHub Release; tambem pode ser disparado manualmente.
+# Roda todas as suites e junta os relatorios em um pacote. O workflow Release o chama logo apos o
+# merge e anexa o pacote a GitHub Release; tambem pode ser disparado manualmente em uma branch.
+# Nao recebe ref como entrada de proposito: checkout de ref livre em contexto privilegiado permite
+# executar codigo nao revisado (alertas do CodeQL). Na release testa a main; manual, a branch escolhida.
 on:
   workflow_call:
-    inputs:
-      ref:
-        description: Git ref, SHA ou tag a testar.
-        required: true
-        type: string
   workflow_dispatch:
-    inputs:
-      ref:
-        description: Git ref, SHA ou tag a testar.
-        required: true
-        default: main
-        type: string
 
 permissions:
   contents: read
@@ -32,7 +23,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ github.event_name == 'pull_request_target' && 'main' || '' }}
           persist-credentials: false
 
       - name: Set up Java 21
@@ -66,7 +57,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ github.event_name == 'pull_request_target' && 'main' || '' }}
           persist-credentials: false
 
       - name: Set up Node.js
@@ -105,7 +96,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ github.event_name == 'pull_request_target' && 'main' || '' }}
           persist-credentials: false
 
       - name: Set up Node.js
@@ -138,7 +129,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ github.event_name == 'pull_request_target' && 'main' || '' }}
           persist-credentials: false
 
       - name: Download results
@@ -148,11 +139,9 @@ jobs:
           path: test-report
 
       - name: Summarize
-        env:
-          TESTED_REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
-          node .github/scripts/tests/summarize.js --title "Testes de ${TESTED_REF}" \
+          node .github/scripts/tests/summarize.js --title "Testes do commit $(git rev-parse --short HEAD)" \
             --suite "Backend=test-report/test-report-backend/test-results" \
             --suite "Frontend (unitários)=test-report/test-report-frontend/test-reports/unit.xml" \
             --suite "Frontend (ponta a ponta)=test-report/test-report-frontend/test-reports/e2e.xml" \
