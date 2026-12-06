@@ -717,6 +717,34 @@ npm run test:github        # inclui .github/scripts/github/alerting.test.js (pro
 - Os testes do blackbox (a cada 30 s) aparecem no log do Nginx com o User-Agent `inventarium-blackbox`.
 - Os logs de acesso do Nginx no Loki trazem o IP do cliente e o User-Agent (a query string não é gravada). O Loki guarda 7 dias, e o Grafana é protegido por login.
 
+### 4.17 WAF em modo bloqueio e testes pelo Load Balancer (ADR 0014)
+
+O WAF da seção 4.15 nasceu em detecção. Agora o padrão é `waf_mode = "BLOCK"`: ataques conhecidos recebem **403** (`{"error":"blocked"}`, com o CORS do front) e quem passa de 1800 requisições por minuto no mesmo IP recebe **429** (`Too many requests`). Só vale para quem entra **pelo Load Balancer**; enquanto o DNS apontar para a VM, o corte do DNS e o fechamento da VM são a etapa seguinte (issue #355).
+
+**Testar sem mexer no DNS** (do seu computador, Git Bash; precisa de `curl`):
+
+```bash
+infra/scripts/waf-test.sh <lb_public_ip> block all          # legítimo + ataques, esperando bloqueio
+infra/scripts/waf-test.sh <lb_public_ip> detection all      # só se o WAF voltou para DETECTION
+infra/scripts/waf-test.sh <lb_public_ip> block attack --rate  # carga leve: ~2000 requisições seguidas
+```
+
+- `legit`: login por senha (inclusive senha com aspas, `;`, `--`), login Google com token falso, validar e importar planilha CSV, observação com sinais, exportação, preflight CORS, health, webhook do Portainer com token falso e login do Grafana. Mandam só dados de teste e **sem credencial**: o backend responde 401 e nada é gravado. **Nenhum pode ser bloqueado.**
+- `attack`: SQL injection, XSS, path traversal, execução de comandos, Log4Shell (User-Agent e cabeçalho), scanners (`sqlmap`, `nikto`) e método inválido (`PROPFIND`). Em `block` todos precisam ser bloqueados. Três casos que o WAF não cobre aparecem como "outra camada" e precisam ser rejeitados com 4xx: SQL injection no corpo JSON do login, traversal pelo caminho e `TRACE`.
+- O bloqueio do WAF é reconhecido pelo **corpo**, não pelo 403 (o Spring Security também devolve 403). O 429 do Nginx no login (`Too many attempts`, 10 por minuto por IP) **não** é do WAF: se aparecer num teste legítimo, espere um minuto e repita.
+- `--rate` é carga de verdade. Use uma vez e só com ciência de quem opera; se a sua rede não passar de 1800 requisições por minuto, o resultado sai como "inconclusivo", não como falha.
+- Código de saída `1` se algum resultado não for o esperado (bom para rodar antes e depois de uma mudança).
+
+**Revisar o que o WAF barrou** (console da OCI): *Observability & Management → Logging → Log Groups → `inventarium-waf-logs` → `inventarium-waf` → Explore Log*. Cada evento traz a regra (`requestProtection.matchedRules`), o caminho e o User-Agent. Procure por **requisição legítima com regra** (host do nosso domínio, resposta 2xx, User-Agent de navegador): é um falso positivo. Varredura (`/.env`, `/.git`, `zgrab`, `masscan`) é o esperado.
+
+**Se um usuário legítimo for bloqueado** (o front mostra serviço indisponível ou o 403 vem com `{"error":"blocked"}`):
+
+1. Ache o evento no log pelo caminho e pela hora e anote a regra e o `matchedData`.
+2. Para parar o prejuízo agora, **rollback**: em `infra\terraform\oci`, `terraform apply -var waf_mode=DETECTION` (a política é atualizada no lugar em cerca de 10 s, mais a propagação no LB). Lembre de tirar `waf_mode = "BLOCK"` do `terraform.tfvars`, senão ele volta no próximo apply.
+3. Corrija com a menor exceção possível para aquela regra e rota (em `waf.tf`), acrescente o caso ao `waf-test.sh` (`legit`) e documente no ADR 0014. Depois volte a `BLOCK` e rode o roteiro.
+
+**Limitações conhecidas:** o WAF inspeciona só os primeiros 8 KB do corpo e não pega SQL injection dentro de JSON (o backend parametriza as consultas e o roteiro confere que o login com payload é rejeitado com 401); um IP bloqueado por taxa fica 1 minuto no limite; ataques que o WAF barra não chegam ao Nginx e portanto não aparecem nos alertas de borda do Discord, só no log do WAF.
+
 ## 5. Solução de problemas
 
 | Sintoma | Causa provável | O que fazer |
