@@ -25,6 +25,7 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 ### Security
 
+- Cookie de sessão com `Secure` em HTTPS; HSTS de 1 ano; CSP do frontend imposta (com as origens do Google Fonts liberadas); Swagger UI e `/v3/api-docs` restritos aos IPs de admin. As mudanças do Nginx exigem rodar `deploy-nginx.sh`.
 - Dependências npm da raiz e do frontend atualizadas para eliminar os alertas altos e críticos do Dependabot (entre eles `proxy-addr`, `fast-uri`, `js-yaml`, `minimatch`); `next` 16.4.5.
 - Backend: id de usuário não numérico na credencial responde `401` em vez de `500`; a lista de observações do item não pode mais ser alterada por fora da entidade.
 
