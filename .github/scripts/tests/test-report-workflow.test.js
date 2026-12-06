@@ -48,9 +48,20 @@ test("os testes dos scripts rodam quando um Dockerfile muda", () => {
   assert.match(infra, /- "frontend\/Dockerfile"/);
 });
 
-test("os artefatos sao baixados fora do workspace", () => {
+test("o job que baixa artefatos nao faz checkout nem executa codigo do repositorio", () => {
   const bundle = job(read(".github/workflows/test-report.yml"), "bundle");
-  const download = bundle.slice(bundle.indexOf("download-artifact"), bundle.indexOf("- name: Summarize"));
 
-  assert.match(download, /path: \$\{\{ runner\.temp \}\}\/test-report/);
+  assert.match(bundle, /path: \$\{\{ runner\.temp \}\}\/test-report/);
+  assert.doesNotMatch(bundle, /actions\/checkout/);
+  assert.doesNotMatch(bundle, /summarize[.]js|gradlew|npm (run|ci)|npx /);
+});
+
+test("cada suite gera o proprio resumo, mesmo quando falha", () => {
+  const report = read(".github/workflows/test-report.yml");
+
+  for (const name of ["backend", "frontend", "scripts"]) {
+    const block = job(report, name);
+    assert.match(block, /- name: Summarize [a-z ]+ results\s+if: always\(\)/, name);
+    assert.match(block, /RESUMO-\d-/, name);
+  }
 });

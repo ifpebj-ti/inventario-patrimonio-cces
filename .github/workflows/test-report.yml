@@ -35,6 +35,11 @@ jobs:
       - name: Run backend tests and coverage gate
         run: ./gradlew test jacocoTestCoverageVerification --no-daemon --console=plain
 
+      - name: Summarize backend results
+        if: always()
+        run: |
+          node ../.github/scripts/tests/summarize.js --title "Backend (commit $(git rev-parse --short HEAD))"             --suite "Unitários, integração e E2E=build/test-results/test"             --jacoco build/reports/jacoco/test > build/RESUMO-1-backend.md
+
       - name: Upload backend results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -43,6 +48,7 @@ jobs:
           path: |
             backend/build/test-results/test
             backend/build/reports
+            backend/build/RESUMO-1-backend.md
           retention-days: 14
           if-no-files-found: warn
 
@@ -77,6 +83,12 @@ jobs:
       - name: Run end-to-end tests
         run: npm run test:e2e
 
+      - name: Summarize frontend results
+        if: always()
+        run: |
+          mkdir -p test-reports
+          node ../.github/scripts/tests/summarize.js --title "Frontend (commit $(git rev-parse --short HEAD))"             --suite "Unitários=test-reports/unit.xml"             --suite "Ponta a ponta=test-reports/e2e.xml" > test-reports/RESUMO-2-frontend.md
+
       - name: Upload frontend results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -110,6 +122,12 @@ jobs:
       - name: Run script tests
         run: mkdir -p test-reports && node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-reports/scripts.xml .github/scripts/*/*.test.js
 
+      - name: Summarize script results
+        if: always()
+        run: |
+          mkdir -p test-reports
+          node .github/scripts/tests/summarize.js --title "Scripts (commit $(git rev-parse --short HEAD))"             --suite "Scripts e configuração=test-reports/scripts.xml" > test-reports/RESUMO-3-scripts.md
+
       - name: Upload script results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -125,31 +143,26 @@ jobs:
     # Tambem monta o pacote quando alguma suite falha: o relatorio precisa mostrar a falha.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    # Sem checkout e sem executar codigo do repositorio: este job baixa artefatos produzidos por
+    # outros jobs, e rodar um script depois disso permitiria envenenar o cache (alerta do CodeQL).
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.event_name == 'pull_request_target' && 'main' || '' }}
-          persist-credentials: false
-
-      # Fora do workspace: um artefato nao pode sobrescrever arquivos do repositorio que serao executados.
       - name: Download results
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: test-report-*
           path: ${{ runner.temp }}/test-report
 
-      - name: Summarize
+      - name: Join summaries
         env:
           REPORT_DIR: ${{ runner.temp }}/test-report
         run: |
           set -euo pipefail
-          node .github/scripts/tests/summarize.js --title "Testes do commit $(git rev-parse --short HEAD)" \
-            --suite "Backend=${REPORT_DIR}/test-report-backend/test-results" \
-            --suite "Frontend (unitários)=${REPORT_DIR}/test-report-frontend/test-reports/unit.xml" \
-            --suite "Frontend (ponta a ponta)=${REPORT_DIR}/test-report-frontend/test-reports/e2e.xml" \
-            --suite "Scripts=${REPORT_DIR}/test-report-scripts" \
-            --jacoco ${REPORT_DIR}/test-report-backend > "${REPORT_DIR}/RESUMO.md"
+          shopt -s globstar nullglob
+          # A ordem dos diretorios (backend, frontend, scripts) ja e a ordem do relatorio.
+          for summary in "${REPORT_DIR}"/test-report-*/**/RESUMO-*.md; do
+            cat "${summary}"
+            echo
+          done > "${REPORT_DIR}/RESUMO.md"
           cat "${REPORT_DIR}/RESUMO.md" >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Upload bundle
