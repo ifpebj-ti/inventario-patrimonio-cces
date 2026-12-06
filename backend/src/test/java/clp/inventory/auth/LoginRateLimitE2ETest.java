@@ -3,6 +3,7 @@ package clp.inventory.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import clp.inventory.service.auth.LoginAttemptLimiter;
+import java.math.BigDecimal;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -71,8 +72,9 @@ class LoginRateLimitE2ETest {
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
     assertThat(response.getBody()).isEqualTo("Too many attempts");
-    long retryAfter = Long.parseLong(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER));
-    assertThat(retryAfter).isBetween(1L, 15L * 60);
+    String retryAfter = response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER);
+    assertThat(retryAfter).matches("[0-9]+");
+    assertThat(new BigDecimal(retryAfter)).isBetween(BigDecimal.ONE, BigDecimal.valueOf(15L * 60));
   }
 
   @Test

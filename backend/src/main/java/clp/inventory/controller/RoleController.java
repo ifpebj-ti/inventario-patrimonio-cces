@@ -3,6 +3,7 @@ package clp.inventory.controller;
 import clp.inventory.dto.RoleDto;
 import clp.inventory.dto.RoleRequest;
 import clp.inventory.service.RoleService;
+import clp.inventory.utils.UserIds;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -130,6 +131,6 @@ public class RoleController {
   }
 
   private long actingUserId(HttpServletRequest request) {
-    return Long.parseLong(request.getAttribute("id_user").toString());
+    return UserIds.parse(request.getAttribute("id_user"));
   }
 }
