@@ -1,6 +1,6 @@
 # Deploy em Produção na OCI
 
-Este runbook descreve como o Inventarium é publicado na Oracle Cloud Infrastructure (OCI): arquitetura, o passo a passo do primeiro go-live, a operação do dia a dia (deploy, rollback, certificados, Nginx, backup e restauração) e a solução dos problemas mais comuns. A decisão que originou este desenho está no ADR 0006 (veja [Architecture Decision Records](./Architecture-Decision-Records)); as ameaças e os controles estão em [Modelagem de Ameaças](./Modelagem-de-Ameaças).
+Este runbook descreve como o Inventarium é publicado na Oracle Cloud Infrastructure (OCI): arquitetura, o passo a passo do primeiro go-live, a operação do dia a dia (deploy, rollback, certificados, Nginx, backup e restauração) e a solução dos problemas mais comuns. A decisão que originou este desenho está no ADR 0006 (veja [Architecture Decision Records](./Architecture-Decision-Records)); as ameaças e os controles estão em [Modelagem de Ameaças](./Modelagem-de-Ameacas).
 
 > Nenhum valor secreto aparece neste documento. Senhas, tokens e a URL do webhook são gerados por você e guardados em um gerenciador de senhas.
 

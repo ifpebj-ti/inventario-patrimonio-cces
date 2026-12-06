@@ -55,23 +55,25 @@ Está Wiki sera evoluida de forma incremental. A fonte oficial dos arquivos est�
 
 Documentos disponiveis:
 
-1. [Mapa da Documentação](./Mapa-da-Documentação)
-2. [Documento de Visão](./Documento-de-Visão)
-3. [Análise de Concorrência](./Análise-de-Concorrência)
+1. [Mapa da Documentação](./Mapa-da-Documentacao)
+2. [Documento de Visão](./Documento-de-Visao)
+3. [Análise de Concorrência](./Analise-de-Concorrencia)
 4. [Documento de Modelagem de Dados](./Documento-de-Modelagem-de-Dados)
 5. [Requisitos do Sistema](./Requisitos-do-Sistema)
 6. [Architecture Decision Records](./Architecture-Decision-Records)
-7. [Guia de Execução, Configuração e Operação](./Guia-de-Execução-Configuração-e-Operação)
+7. [Guia de Execução, Configuração e Operação](./Guia-de-Execucao-Configuracao-e-Operacao)
 8. [Guia de Boas Praticas de Desenvolvimento Seguro](./Guia-de-Boas-Praticas-de-Desenvolvimento-Seguro)
 9. [Esteira de CI/CD](./Esteira-de-CI-CD)
-10. [Modelagem de Ameaças](./Modelagem-de-Ameaças)
+10. [Modelagem de Ameaças](./Modelagem-de-Ameacas)
 11. [C4 - Contexto](./C4-Contexto)
 12. [C4 - Containers](./C4-Containers)
 13. [C4 - Componentes](./C4-Componentes)
 14. [Validação de Planilha](./Validacao-de-Planilha)
 15. [Estratégia de Testes](./Estrategia-de-Testes)
+16. [Manual de Uso](./Manual-de-Uso)
+17. [Guia de Segurança e Privacidade](./Guia-de-Seguranca-e-Privacidade)
 
-Os documentos pendentes ou parcialmente cobertos estao acompanhados em [Mapa da Documentação](./Mapa-da-Documentação).
+Os documentos pendentes ou parcialmente cobertos estao acompanhados em [Mapa da Documentação](./Mapa-da-Documentacao).
 
 ---
 

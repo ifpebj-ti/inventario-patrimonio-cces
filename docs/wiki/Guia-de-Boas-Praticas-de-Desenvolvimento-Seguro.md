@@ -123,7 +123,7 @@ Boas praticas para execução e operação:
 - usar tags versionadas anteriores para rollback;
 - acompanhar logs sem registrar segredos.
 
-O guia operacional completo está em [Guia de Execução, Configuração e Operação](./Guia-de-Execução-Configuração-e-Operação).
+O guia operacional completo está em [Guia de Execução, Configuração e Operação](./Guia-de-Execucao-Configuracao-e-Operacao).
 
 ## Checks Esperados
 
@@ -160,7 +160,7 @@ Nem todo PR altera todas as partes do monorepo. Rode pelo menos os checks relaci
 
 ## Modelagem de Ameaças
 
-A modelagem STRIDE fica em [Modelagem de Ameaças](./Modelagem-de-Ameaças).
+A modelagem STRIDE fica em [Modelagem de Ameaças](./Modelagem-de-Ameacas).
 
 Atualize a modelagem quando houver:
 
