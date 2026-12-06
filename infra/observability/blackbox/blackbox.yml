@@ -1,0 +1,30 @@
+# blackbox_exporter: testes HTTP(S) da URL publica, feitos pela VM de observabilidade (saida pela NAT).
+# Rodam por fora da VM da aplicacao: se o DNS, o LB, o WAF, o Nginx ou o backend falharem, o teste falha.
+modules:
+  # Qualquer 2xx, com redirecionamentos, TLS obrigatorio e IPv4 (a VM nao tem IPv6 publico).
+  http_2xx:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      follow_redirects: true
+      fail_if_not_ssl: true
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: false
+      headers:
+        User-Agent: inventarium-blackbox
+
+  # Health da API: 2xx E corpo com "status":"UP" (um 200 com estado DOWN nao conta como saudavel).
+  http_api_up:
+    prober: http
+    timeout: 10s
+    http:
+      method: GET
+      follow_redirects: false
+      fail_if_not_ssl: true
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: false
+      fail_if_body_not_matches_regexp:
+        - '"status"\s*:\s*"UP"'
+      headers:
+        User-Agent: inventarium-blackbox
