@@ -48,6 +48,7 @@ Um ADR não deve ser reescrito para esconder uma decisao antiga. Caso a decisao 
 | [0011](./0011-dast-com-owasp-zap.md) | DAST com OWASP ZAP no fim da esteira | Accepted |
 | [0012](./0012-gate-bloqueante-no-scan-ativo-do-zap.md) | Gate bloqueante no scan ativo do OWASP ZAP | Accepted |
 | [0013](./0013-alertas-com-alertmanager-e-discord.md) | Alertas com Prometheus, Alertmanager e Discord | Accepted |
+| [0014](./0014-waf-em-modo-bloqueio.md) | WAF da OCI em modo bloqueio | Accepted |
 
 ## Template
 

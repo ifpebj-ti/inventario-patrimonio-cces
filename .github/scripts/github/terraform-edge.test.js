@@ -153,11 +153,11 @@ test("the LB idle timeout stays below the Nginx keepalive so the LB never reuses
   assert.match(variable, /var\.lb_idle_timeout_seconds < 350/);
 });
 
-test("the WAF is attached to the LB and starts in detection (CHECK), switching to block only by variable", () => {
+test("the WAF is attached to the LB and blocks by default (ADR 0014), with DETECTION (CHECK) as the way back", () => {
   const waf = code("waf.tf");
   const mode = block(code("variables.tf"), 'variable "waf_mode"');
 
-  assert.match(mode, /default\s*=\s*"DETECTION"/);
+  assert.match(mode, /default\s*=\s*"BLOCK"/);
   assert.match(mode, /contains\(\["DETECTION",\s*"BLOCK"\],\s*var\.waf_mode\)/);
   assert.match(waf, /waf_protect_action\s*=\s*var\.waf_mode == "BLOCK" \? "block" : "check"/);
   assert.match(waf, /waf_rate_action\s*=\s*var\.waf_mode == "BLOCK" \? "rate_limit" : "check"/);

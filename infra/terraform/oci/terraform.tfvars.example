@@ -41,7 +41,7 @@ acme_email = "voce@exemplo.com"
 # lb_public_subnet_cidr = "10.42.0.128/27"  # subnet publica so do LB, dentro da VCN e sem sobrepor as outras
 # lb_min_mbps           = 10                # banda minima (faixa gratuita, a confirmar no Cost Estimator)
 # lb_max_mbps           = 10
-# waf_mode              = "DETECTION"       # so registra; passe para "BLOCK" depois de revisar os logs do WAF
+# waf_mode              = "BLOCK"           # padrao (ADR 0014); "DETECTION" so registra e serve para voltar atras
 # manage_edge_iam       = false             # true cria a policy para a VM trocar o certificado do LB
 #
 # O listener HTTPS so nasce depois do primeiro certificado enviado ao LB (docs/wiki/Deploy-em-Producao-OCI.md,
