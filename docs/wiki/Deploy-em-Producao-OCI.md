@@ -216,7 +216,7 @@ Em **Settings → Secrets and variables → Actions → Secrets → New reposito
 - `curl.exe -sI https://api.inventariumifpe.me/actuator/env` → `404`.
 - Abra `https://inventariumifpe.me`, entre com uma conta `@ifpe.edu.br` e teste o leitor de QR (permissão de câmera), uma exportação e um upload de planilha.
 - Login do administrador por senha (`POST /auth/login`): errar a senha mais de 5 vezes deve responder **429**.
-- No DevTools (F12) → *Console*: confira se há avisos de CSP (modo *Report-Only*, veja 4.8) e anote-os.
+- No DevTools (F12) → *Console*: a CSP está imposta, então um bloqueio aparece como erro. A única ocorrência esperada é um `eval` bloqueado vindo do Zod (veja 4.8).
 - Teste de TLS e headers: ssllabs.com/ssltest (meta: A ou A+) e securityheaders.com (meta: A).
 
 ### ⭐ 3.12 Backup e restore drill
@@ -300,11 +300,24 @@ sudo docker start portainer
 
 O comando imprime uma senha nova para o usuário `admin`. Troque-a logo depois de entrar.
 
-### 4.8 Endurecer HSTS e passar a impor a CSP (depois de ~1 semana)
+### 4.8 HSTS, CSP imposta, Swagger restrito e cookie de sessão
 
-1. HSTS: em `infra/nginx/app-vm/snippets/headers-common.conf`, troque `max-age=300` por `max-age=31536000`. Só faça isso quando todos os subdomínios estiverem estáveis em HTTPS.
-2. CSP: em `snippets/headers-front.conf`, troque o nome do header `Content-Security-Policy-Report-Only` por `Content-Security-Policy`, depois de navegar pelo app (login Google, leitor de QR, exportações, upload) sem avisos no console.
-3. Abra um PR, faça o merge e rode `deploy-nginx.sh` (4.3).
+| Proteção | Onde | Como conferir |
+| --- | --- | --- |
+| HSTS de 1 ano com `includeSubDomains` | `snippets/headers-common.conf` | `curl -sI https://inventariumifpe.me/ \| grep -i strict` |
+| CSP imposta no frontend | `snippets/headers-front.conf` | `curl -sI https://inventariumifpe.me/ \| grep -i content-security` |
+| Swagger UI e `/v3/api-docs` só para os IPs de admin | `sites-tls/21-api.conf`, com a mesma allowlist do Portainer | De fora da allowlist, `curl` responde 403 |
+| Cookie `inventarium.token` com `Secure` em HTTPS | `frontend/src/lib/session-cookie.ts` | DevTools → *Application* → *Cookies* |
+
+**Aplicar.** As mudanças do Nginx **não** saem pela release. Depois do merge, na raiz do repositório: `infra/scripts/deploy-nginx.sh <IP_RESERVADO>`. O cookie sai com a release do frontend.
+
+**Validar logo depois**, no navegador: login com Google, leitor de QR pela câmera, importação e exportação de planilha.
+
+**Rollback.** CSP: volte o nome do header para `Content-Security-Policy-Report-Only` e rode o `deploy-nginx.sh`. HSTS: o navegador guarda a regra por 1 ano; reduzir o `max-age` só vale para quem visitar o site de novo, então todo subdomínio precisa continuar em HTTPS.
+
+**Para alterar a CSP.** Ao incluir um recurso externo no frontend (script, fonte, imagem, API), libere a origem em `headers-front.conf`. O teste `nginx-config.test.js` confere as fontes importadas em `globals.css`.
+
+**Limitações.** A CSP ainda permite `'unsafe-inline'` em scripts e estilos por causa do Next.js. O Zod testa `eval` dentro de um `try/catch`: o bloqueio aparece no console, mas não quebra nada, e `unsafe-eval` não deve ser liberado. A CSP foi verificada com a suíte E2E sobre o build de produção, que não cobre o popup real do Google nem a câmera física.
 
 ### 4.9 Rotação de segredos
 
