@@ -628,7 +628,7 @@ A VM de observabilidade passa a **avisar** quando algo sai do normal: o Promethe
 
 | Peça | Onde | Para quê |
 | --- | --- | --- |
-| Regras de alerta | `infra/observability/prometheus/rules/*.yml` | 27 alertas em quatro grupos: infraestrutura, backend, borda e autovigilância |
+| Regras de alerta | `infra/observability/prometheus/rules/*.yml` | 24 alertas em quatro grupos: infraestrutura, backend, borda e autovigilância |
 | Testes das regras | `infra/observability/prometheus/tests/alertas.test.yml` | Um caso de disparo por alerta e casos que não devem disparar (`promtool test rules`) |
 | Alertmanager | container `obs-alertmanager` | Agrupa, inibe e entrega no Discord |
 | `blackbox_exporter` | container `obs-blackbox` | Testa por fora a URL pública (front, `/actuator/health` da API e Grafana) e a validade do certificado |
@@ -640,7 +640,7 @@ A VM de observabilidade passa a **avisar** quando algo sai do normal: o Promethe
 
 | Grupo | Alertas |
 | --- | --- |
-| Infraestrutura (por VM) | CPU acima de 85% por 3 min (aviso) e 95% por 2 min (crítico); memória 85% e 93%; disco 80% e 90%; VM sem enviar métricas por 3 min; VM reiniciou; container do backend, front ou Postgres ausente, reiniciando em loop ou morto por falta de memória |
+| Infraestrutura (por VM) | CPU acima de 85% por 3 min (aviso) e 95% por 2 min (crítico); memória 85% e 93%; disco 80% e 90%; VM sem enviar métricas por 3 min; VM reiniciou |
 | Backend | Backend fora (1 min); mais de 5% de respostas 5xx (com tráfego mínimo); p95 acima de 1,5 s; pool do Hikari acima de 90%; heap da JVM acima de 90% |
 | Borda | Site fora do ar (teste externo falhando por 1 min); site lento (mais de 3 s); certificado com menos de 7 dias; mais de 40 requisições por segundo no Nginx; 5xx no Nginx; respostas 429 (rate limit) e 403/404/444 (varredura) |
 | Autovigilância | Alertmanager, Loki ou blackbox fora; falha ao entregar no Discord; falha ao avaliar regras; **heartbeat** |
@@ -688,8 +688,8 @@ A mensagem `[ALERTA] TesteDeAlerta` chega em cerca de 10 segundos e a `[RESOLVID
 **5. Conferir que está funcionando**
 
 ```bash
-ssh -J opc@<IP_RESERVADO> opc@10.42.0.74 'docker ps --format "table {{.Names}}\t{{.Status}}" | grep -E "alertmanager|blackbox|prometheus"'
-ssh -J opc@<IP_RESERVADO> opc@10.42.0.74 'docker exec obs-prometheus wget -qO- http://localhost:9090/api/v1/rules | head -c 300'
+ssh -J opc@<IP_RESERVADO> opc@10.42.0.74 'sudo docker ps --format "table {{.Names}}\t{{.Status}}" | grep -E "alertmanager|blackbox|prometheus"'
+ssh -J opc@<IP_RESERVADO> opc@10.42.0.74 'sudo docker exec obs-prometheus wget -qO- http://localhost:9090/api/v1/rules | head -c 300'
 ```
 
 No Grafana, abra *Inventarium - Borda e Alertas*: os testes externos devem aparecer como "NO AR" e os painéis do Nginx começam a encher depois de alguns minutos de tráfego. Em *Status → Targets* do Prometheus (porta 9090, só pela VM), os jobs `blackbox-http`, `blackbox-api-health`, `alertmanager` e `loki` devem estar `UP`.
@@ -700,7 +700,7 @@ No Grafana, abra *Inventarium - Borda e Alertas*: os testes externos devem apare
 npm run test:github        # inclui .github/scripts/github/alerting.test.js (promtool, amtool, blackbox e Alloy)
 ```
 
-**Silenciar um alerta de propósito** (por exemplo, durante um teste de carga planejado): no Alertmanager, `docker exec obs-alertmanager amtool silence add alertname=NginxPicoDeRequisicoes --duration=1h --comment="teste de carga" --alertmanager.url=http://localhost:9093`.
+**Silenciar um alerta de propósito** (por exemplo, durante um teste de carga planejado): no Alertmanager, `sudo docker exec obs-alertmanager amtool silence add alertname=NginxPicoDeRequisicoes --duration=1h --comment="teste de carga" --alertmanager.url=http://localhost:9093`.
 
 **Ajustar um limiar:** edite a regra em `prometheus/rules/`, atualize o caso correspondente em `prometheus/tests/alertas.test.yml` (o CI exige um teste por alerta), abra o PR e rode o `deploy-observability.sh`.
 
@@ -713,6 +713,7 @@ npm run test:github        # inclui .github/scripts/github/alerting.test.js (pro
 - Sem verificador externo à OCI: a queda da VM de observabilidade só é percebida pela falta do heartbeat.
 - O Discord e a saída pela NAT são dependências: se falharem, nada chega; o alerta `AlertmanagerFalhaNoEnvio` aparece no Grafana, não no Discord.
 - A leitura do `access.log` pelo Alloy depende de permissão e de SELinux na VM da aplicação; se o painel do Nginx ficar vazio, veja `sudo docker logs alloy --tail 30`. Os demais alertas não dependem dessa leitura.
+- **Não há alertas por container.** O cAdvisor do Alloy expõe só a raiz do cgroup nesta VM (série `id="/"`, sem o rótulo `name`), então a queda de um container é percebida de forma indireta: `BackendFora` (o backend para de responder ao scrape), `SiteForaDoAr` (teste externo do site e do `/actuator/health`, que depende do banco) e o pool do Hikari. O painel "por container" do dashboard de infraestrutura fica vazio pelo mesmo motivo.
 - Os testes do blackbox (a cada 30 s) aparecem no log do Nginx com o User-Agent `inventarium-blackbox`.
 - Os logs de acesso do Nginx no Loki trazem o IP do cliente e o User-Agent (a query string não é gravada). O Loki guarda 7 dias, e o Grafana é protegido por login.
 
@@ -730,7 +731,7 @@ npm run test:github        # inclui .github/scripts/github/alerting.test.js (pro
 | Navegador bloqueia chamadas à API (CORS) | `CORS_ALLOWED_ORIGINS` diferente da origem do front | Ajuste na stack do Portainer e redeploy |
 | `install-nginx-config.sh` falha e restaura | Configuração inválida | Veja a mensagem do `nginx -t`; corrija e rode `deploy-nginx.sh` de novo |
 | Backup falha | Dynamic group/policy ausentes ou OCI CLI sem permissão | `journalctl -u inventarium-backup.service`; confira `manage_backup_iam` |
-| Nenhum alerta chega ao Discord | Webhook não gravado ou inválido, ou sem saída pela NAT | `sudo grep -c . /opt/inventarium-observability/secrets/discord-webhook` (deve dar 1), `docker logs obs-alertmanager --tail 30` e `send-test-alert.sh` (seção 4.16) |
+| Nenhum alerta chega ao Discord | Webhook não gravado ou inválido, ou sem saída pela NAT | `sudo grep -c . /opt/inventarium-observability/secrets/discord-webhook` (deve dar 1), `sudo docker logs obs-alertmanager --tail 30` e `send-test-alert.sh` (seção 4.16) |
 | Painéis do Nginx vazios no Grafana | O Alloy não está lendo o `access.log` | `sudo docker logs alloy --tail 30` e `ls -l /var/log/nginx/access.log` na VM da aplicação (seção 4.16) |
 
 ## 6. Limitações conhecidas
