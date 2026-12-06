@@ -89,3 +89,42 @@ test("interpreta os argumentos da linha de comando", () => {
   assert.throws(() => parseArgs(["--suite", "sem-caminho"]), /nome=caminho/);
   assert.throws(() => parseArgs(["--outro", "1"]), /desconhecido/);
 });
+
+test("selo de cobertura no formato endpoint do shields, com cor pela meta", () => {
+  const { buildBadge } = require("./summarize");
+
+  assert.deepEqual(buildBadge({ line: 94.14, branch: 80 }), {
+    schemaVersion: 1,
+    label: "cobertura backend",
+    message: "94.1%",
+    color: "brightgreen",
+  });
+  assert.equal(buildBadge({ line: 85 }).color, "green");
+  assert.equal(buildBadge({ line: 72 }).color, "yellow");
+  assert.equal(buildBadge({ line: 40 }).color, "red");
+});
+
+test("sem cobertura medida nao ha selo", () => {
+  const { buildBadge } = require("./summarize");
+
+  assert.equal(buildBadge(null), null);
+  assert.equal(buildBadge({ line: null }), null);
+});
+
+test("--badge grava o arquivo do selo junto com o resumo", () => {
+  const { execFileSync } = require("node:child_process");
+  const root = tempDir({
+    "jacoco/jacocoTestReport.xml": '<report><counter type="LINE" missed="1" covered="9"/></report>',
+  });
+  const badge = path.join(root, "badge.json");
+
+  execFileSync(process.execPath, [
+    path.join(__dirname, "summarize.js"),
+    "--jacoco",
+    path.join(root, "jacoco"),
+    "--badge",
+    badge,
+  ]);
+
+  assert.equal(JSON.parse(fs.readFileSync(badge, "utf8")).message, "90.0%");
+});

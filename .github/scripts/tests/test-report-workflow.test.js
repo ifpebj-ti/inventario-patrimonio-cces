@@ -65,3 +65,13 @@ test("cada suite gera o proprio resumo, mesmo quando falha", () => {
     assert.match(block, /RESUMO-\d-/, name);
   }
 });
+
+test("o selo de cobertura e gerado e anexado a release com nome fixo", () => {
+  const report = read(".github/workflows/test-report.yml");
+  const readme = read("README.md");
+
+  assert.match(job(report, "backend"), /--badge build\/coverage-backend\.json/);
+  assert.match(job(release, "attach-test-report"), /gh release upload [^\n]*coverage-backend\.json|coverage-backend\.json[\s\S]*gh release upload/);
+  // O selo do README aponta para o arquivo da ultima release.
+  assert.ok(readme.includes("releases%2Flatest%2Fdownload%2Fcoverage-backend.json"));
+});

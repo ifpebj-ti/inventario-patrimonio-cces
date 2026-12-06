@@ -24,7 +24,7 @@ Não há ambiente de staging. Por isso o scan ativo roda num **stack descartáve
 1. **Produção, pós-deploy** (`.github/workflows/release.yml`, job `zap-baseline-production`): depois do `deploy-production`, e somente se o deploy realmente aconteceu (`deployed=true`; sem webhook do Portainer o deploy é ignorado e o scan também), roda o baseline contra `https://inventariumifpe.me/` e `https://api.inventariumifpe.me/`. O User-Agent é `InventariumZAP-Baseline/1.0` para identificar o scan nos logs do Nginx e do WAF.
 2. **Stack efêmero** (`.github/workflows/dast.yml`): manual (`workflow_dispatch`) e semanal (segundas, 06:00 UTC). Sobe backend e Postgres, entra com a conta `teste.operador` (senha aleatória, mascarada nos logs) e roda o `zap-api-scan` com o token no header `Authorization`.
 
-Os dois são **informativos**: `continue-on-error` e a flag `-I` impedem que um alerta reprove a release.
+**Gate.** O scan ativo (`dast.yml`) reprova a execução quando uma regra marcada como `FAIL` em `.zap/rules.tsv` dispara (injeção, execução remota e leitura de arquivos). Avisos (`WARN`) só aparecem no relatório. Ele roda toda semana, sob demanda e nos PRs que mudam `backend/`, `.zap/`, `docker-compose.yml` ou o próprio workflow ([ADR 0012](../architecture/adr/0012-gate-bloqueante-no-scan-ativo-do-zap.md)). O scan passivo de produção continua informativo, porque roda depois do deploy.
 
 ## Relatórios
 
@@ -66,7 +66,7 @@ docker run --rm -v "${PWD}/zap-out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable z
 
 ## Evoluindo para bloqueante
 
-Depois de 2 a 3 execuções e do ajuste do `.zap/rules.tsv`: marque como `FAIL` as regras que devem barrar, remova `-I` e `continue-on-error`, e só então avalie incluir o check no ruleset `Protect main`.
+Quando uma regra `FAIL` disparar: abra o relatório no artefato `zap-api-ephemeral` e corrija o problema. Se for falso positivo, mude a regra em `.zap/rules.tsv` com a justificativa no próprio PR. O check ainda não é obrigatório no ruleset.
 
 ## Como desligar (rollback)
 

@@ -2,6 +2,7 @@
 // resumo do job no GitHub Actions e para o pacote anexado a cada release.
 //
 // Uso: node summarize.js [--title T] --suite "Nome=arquivo-ou-diretorio" ... [--jacoco diretorio]
+//        [--badge arquivo.json]  (selo de cobertura do README, no formato "endpoint" do shields.io)
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -94,6 +95,13 @@ function buildSummary({ title, suites, jacoco }) {
   return `${lines.join("\n")}\n`;
 }
 
+function buildBadge(coverage) {
+  if (coverage?.line == null) return null;
+  const line = coverage.line;
+  const color = line >= 90 ? "brightgreen" : line >= 80 ? "green" : line >= 70 ? "yellow" : "red";
+  return { schemaVersion: 1, label: "cobertura backend", message: `${line.toFixed(1)}%`, color };
+}
+
 function parseArgs(argv) {
   const options = { title: "Resultado dos testes", suites: [], jacoco: null };
 
@@ -102,6 +110,7 @@ function parseArgs(argv) {
     if (value === undefined) throw new Error(`Falta o valor de ${flag}`);
     if (flag === "--title") options.title = value;
     else if (flag === "--jacoco") options.jacoco = value;
+    else if (flag === "--badge") options.badge = value;
     else if (flag === "--suite") {
       const separator = value.indexOf("=");
       if (separator < 1) throw new Error(`Use --suite nome=caminho (recebido: ${value})`);
@@ -113,7 +122,10 @@ function parseArgs(argv) {
 }
 
 if (require.main === module) {
-  process.stdout.write(buildSummary(parseArgs(process.argv.slice(2))));
+  const options = parseArgs(process.argv.slice(2));
+  process.stdout.write(buildSummary(options));
+  const badge = options.badge && options.jacoco ? buildBadge(readJaCoCo(options.jacoco)) : null;
+  if (badge) fs.writeFileSync(options.badge, `${JSON.stringify(badge)}\n`);
 }
 
-module.exports = { parseArgs, readJUnit, readJaCoCo, buildSummary };
+module.exports = { parseArgs, readJUnit, readJaCoCo, buildSummary, buildBadge };
