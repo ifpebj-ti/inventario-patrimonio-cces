@@ -1,0 +1,80 @@
+# Alertas da borda: o que o usuario (e o atacante) enxerga. Duas fontes:
+#  - blackbox_exporter: testa a URL publica por fora da VM da aplicacao (DNS, LB, WAF, Nginx, backend);
+#  - access.log do Nginx lido pelo Alloy (infra/alloy/nginx.alloy), que vira as metricas
+#    loki_process_custom_nginx_*. Com o WAF em BLOCK, o que ele barra NAO chega ao Nginx: esses
+#    ataques so aparecem no log do WAF (console da OCI).
+groups:
+  - name: borda
+    rules:
+      - alert: SiteForaDoAr
+        expr: probe_success == 0
+        for: 1m
+        labels:
+          severity: critical
+          resource: site
+        annotations:
+          summary: "Site fora do ar: {{ $labels.instance }}"
+          description: "O teste externo de {{ $labels.instance }} falha ha mais de 1 minuto (sem resposta, erro HTTP ou certificado invalido)."
+
+      - alert: SiteLento
+        expr: probe_duration_seconds > 3
+        for: 3m
+        labels:
+          severity: warning
+          resource: site-latencia
+        annotations:
+          summary: "Site lento: {{ $labels.instance }}"
+          description: "O teste externo de {{ $labels.instance }} leva {{ $value | printf \"%.1f\" }} s ha mais de 3 minutos."
+
+      - alert: CertificadoVencendo
+        expr: (probe_ssl_earliest_cert_expiry - time()) < 7 * 86400
+        for: 10m
+        labels:
+          severity: warning
+          resource: certificado
+        annotations:
+          summary: "Certificado TLS de {{ $labels.instance }} vence em menos de 7 dias"
+          description: "Faltam {{ $value | humanizeDuration }} para o certificado expirar; a renovacao automatica (certbot e push para o LB) provavelmente falhou."
+
+      - alert: NginxPicoDeRequisicoes
+        expr: sum by (vm) (rate(loki_process_custom_nginx_http_requests_total[1m])) > 40
+        for: 1m
+        labels:
+          severity: warning
+          resource: trafego
+        annotations:
+          summary: "Pico de requisicoes no Nginx"
+          description: "{{ $value | printf \"%.0f\" }} requisicoes por segundo ha mais de 1 minuto (limite: 40). Pode ser um ataque de volume."
+
+      - alert: NginxErros5xx
+        expr: |
+          100 * sum by (vm) (rate(loki_process_custom_nginx_http_requests_total{status=~"5.."}[3m]))
+            / sum by (vm) (rate(loki_process_custom_nginx_http_requests_total[3m])) > 5
+          and sum by (vm) (rate(loki_process_custom_nginx_http_requests_total[3m])) > 0.2
+        for: 2m
+        labels:
+          severity: critical
+          resource: nginx-erros
+        annotations:
+          summary: "Nginx devolvendo erros 5xx"
+          description: "{{ $value | printf \"%.1f\" }}% das respostas do Nginx foram 5xx nos ultimos 3 minutos (502 e 504 indicam backend fora ou lento)."
+
+      - alert: NginxRateLimitAcionado
+        expr: sum by (vm) (rate(loki_process_custom_nginx_http_requests_total{status="429"}[2m])) > 1
+        for: 2m
+        labels:
+          severity: warning
+          resource: abuso
+        annotations:
+          summary: "Limite de requisicoes por IP do Nginx sendo acionado"
+          description: "{{ $value | printf \"%.1f\" }} respostas 429 por segundo ha mais de 2 minutos: algum IP esta passando do limite (login, API ou Grafana)."
+
+      - alert: NginxPossivelVarredura
+        expr: sum by (vm) (rate(loki_process_custom_nginx_http_requests_total{status=~"403|404|444"}[2m])) > 3
+        for: 2m
+        labels:
+          severity: warning
+          resource: varredura
+        annotations:
+          summary: "Muitas respostas 403, 404 ou 444 no Nginx"
+          description: "{{ $value | printf \"%.1f\" }} respostas 403/404/444 por segundo ha mais de 2 minutos: padrao de varredura de rotas ou de Host invalido."

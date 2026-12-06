@@ -7,10 +7,14 @@
 #
 # Segredos (senha do Grafana e do Postgres do SonarQube) sao gerados na PRIMEIRA execucao em
 # /opt/inventarium-observability/.env (0600). Nunca vao para o Git, para o Terraform nem para logs.
+# O webhook do Discord (alertas) fica em /opt/inventarium-observability/secrets/discord-webhook (0600, dono
+# 65534 = usuario do container do Alertmanager) e e gravado por set-discord-webhook.sh, nunca por este script.
 set -euo pipefail
 
 APP_DIR="/opt/inventarium-observability"
 ENV_FILE="$APP_DIR/.env"
+SECRETS_DIR="$APP_DIR/secrets"
+WEBHOOK_FILE="$SECRETS_DIR/discord-webhook"
 SYSCTL_FILE="/etc/sysctl.d/99-inventarium-sonarqube.conf"
 
 log() { printf '[bootstrap-observability] %s\n' "$*"; }
@@ -33,7 +37,7 @@ sysctl -q -p "$SYSCTL_FILE"
 
 log "copiando a stack para $APP_DIR"
 mkdir -p "$APP_DIR"
-for item in docker-compose.observability.yml prometheus loki tempo grafana; do
+for item in docker-compose.observability.yml prometheus alertmanager blackbox loki tempo grafana; do
   rm -rf "${APP_DIR:?}/$item"
   cp -r "$src/$item" "$APP_DIR/$item"
 done
@@ -52,12 +56,30 @@ else
   log "segredos ja existem; mantidos."
 fi
 
+# O compose monta o arquivo do webhook: se ele nao existir, o Docker cria um DIRETORIO no lugar. Por isso o
+# arquivo (vazio, se for a primeira vez) tem de existir antes do "up". Vazio = sem Discord, ate o set-discord-webhook.sh.
+install -d -m 0700 "$SECRETS_DIR"
+[ ! -d "$WEBHOOK_FILE" ] || die "$WEBHOOK_FILE e um diretorio (criado pelo Docker sem o arquivo). Remova-o e rode de novo."
+if [ ! -e "$WEBHOOK_FILE" ]; then
+  : > "$WEBHOOK_FILE"
+fi
+chown 65534:65534 "$WEBHOOK_FILE"
+chmod 600 "$WEBHOOK_FILE"
+if [ ! -s "$WEBHOOK_FILE" ]; then
+  log "AVISO: o webhook do Discord ainda nao foi configurado; os alertas nao serao entregues. Rode: sudo $APP_DIR/bin/set-discord-webhook.sh"
+fi
+
 cd "$APP_DIR"
 log "validando o compose"
 docker compose --env-file "$ENV_FILE" -f docker-compose.observability.yml config -q
 
 log "subindo a stack (baixa as imagens na primeira vez)"
 docker compose --env-file "$ENV_FILE" -f docker-compose.observability.yml up -d --remove-orphans
+
+# Regras, scrapes e rotas mudam por arquivo montado: o "up" nao recria um container cujo compose nao mudou.
+# SIGHUP recarrega a configuracao sem perder dados (uma configuracao invalida e recusada e a anterior segue valendo).
+log "recarregando Prometheus, Alertmanager e blackbox"
+docker compose --env-file "$ENV_FILE" -f docker-compose.observability.yml kill -s SIGHUP prometheus alertmanager blackbox
 
 # O Grafana so le o provisionamento (datasources e dashboards) ao iniciar, e o compose nao reinicia um
 # container cujo compose nao mudou. Sem isto, um dashboard novo copiado acima nao aparece.

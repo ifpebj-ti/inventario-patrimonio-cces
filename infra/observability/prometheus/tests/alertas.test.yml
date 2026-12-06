@@ -1,0 +1,539 @@
+# Testes unitarios das regras de alerta (promtool test rules). Cada alerta tem ao menos um caso que o faz
+# disparar e, quando faz sentido, um caso que NAO deve disparar. Rodam no CI (.github/scripts/github/alerting.test.js)
+# e localmente: docker run --rm --entrypoint promtool -v <repo>/infra/observability/prometheus:/p:ro \
+#   prom/prometheus:v3.15.1 test rules /p/tests/alertas.test.yml
+# Cada passo das series abaixo dura 30 s (evaluation_interval); "0+3x40" soma 3 a cada passo, por 40 passos.
+rule_files:
+  - ../rules/*.yml
+
+evaluation_interval: 30s
+
+tests:
+  # ---------------------------------------------------------------- CPU
+  - interval: 30s
+    name: CPU a 90% dispara so o aviso
+    input_series:
+      - series: 'node_cpu_seconds_total{mode="idle",cpu="0",vm="app"}'
+        values: "0+3x40"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: CpuAlta
+        exp_alerts:
+          - exp_labels: {severity: warning, resource: cpu, vm: app}
+            exp_annotations:
+              summary: "CPU alta na VM app"
+              description: "CPU em 90% ha mais de 3 minutos (limite: 85%)."
+      - eval_time: 6m
+        alertname: CpuCritica
+        exp_alerts: []
+
+  - interval: 30s
+    name: CPU a 97% dispara o critico
+    input_series:
+      - series: 'node_cpu_seconds_total{mode="idle",cpu="0",vm="app"}'
+        values: "0+1x40"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: CpuCritica
+        exp_alerts:
+          - exp_labels: {severity: critical, resource: cpu, vm: app}
+            exp_annotations:
+              summary: "CPU saturada na VM app"
+              description: "CPU em 97% ha mais de 2 minutos (limite: 95%). A aplicacao pode ficar lenta ou parar."
+
+  - interval: 30s
+    name: CPU normal nao dispara
+    input_series:
+      - series: 'node_cpu_seconds_total{mode="idle",cpu="0",vm="app"}'
+        values: "0+25x40"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CpuAlta
+        exp_alerts: []
+
+  # ---------------------------------------------------------------- Memoria
+  - interval: 30s
+    name: Memoria a 90% dispara so o aviso
+    input_series:
+      - series: 'node_memory_MemTotal_bytes{vm="app"}'
+        values: "100x40"
+      - series: 'node_memory_MemAvailable_bytes{vm="app"}'
+        values: "10x40"
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: MemoriaAlta
+        exp_alerts:
+          - exp_labels: {severity: warning, resource: memoria, vm: app}
+            exp_annotations:
+              summary: "Memoria alta na VM app"
+              description: "Memoria em uso: 90% ha mais de 5 minutos (limite: 85%)."
+      - eval_time: 7m
+        alertname: MemoriaCritica
+        exp_alerts: []
+
+  - interval: 30s
+    name: Memoria a 96% dispara o critico
+    input_series:
+      - series: 'node_memory_MemTotal_bytes{vm="observability"}'
+        values: "100x40"
+      - series: 'node_memory_MemAvailable_bytes{vm="observability"}'
+        values: "4x40"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: MemoriaCritica
+        exp_alerts:
+          - exp_labels: {severity: critical, resource: memoria, vm: observability}
+            exp_annotations:
+              summary: "Memoria quase esgotada na VM observability"
+              description: "Memoria em uso: 96% ha mais de 2 minutos (limite: 93%). Risco de o kernel matar processos (OOM)."
+
+  # ---------------------------------------------------------------- Disco
+  - interval: 30s
+    name: Disco a 85% dispara so o aviso (e ignora tmpfs)
+    input_series:
+      - series: 'node_filesystem_size_bytes{vm="app",fstype="xfs",mountpoint="/"}'
+        values: "100x40"
+      - series: 'node_filesystem_avail_bytes{vm="app",fstype="xfs",mountpoint="/"}'
+        values: "15x40"
+      - series: 'node_filesystem_size_bytes{vm="app",fstype="tmpfs",mountpoint="/dev/shm"}'
+        values: "100x40"
+      - series: 'node_filesystem_avail_bytes{vm="app",fstype="tmpfs",mountpoint="/dev/shm"}'
+        values: "1x40"
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: DiscoCheio
+        exp_alerts:
+          - exp_labels: {severity: warning, resource: disco, vm: app, mountpoint: /}
+            exp_annotations:
+              summary: "Disco enchendo na VM app (/)"
+              description: "/ em 85% de uso (limite: 80%)."
+      - eval_time: 7m
+        alertname: DiscoCritico
+        exp_alerts: []
+
+  - interval: 30s
+    name: Disco a 95% dispara o critico
+    input_series:
+      - series: 'node_filesystem_size_bytes{vm="observability",fstype="ext4",mountpoint="/"}'
+        values: "100x40"
+      - series: 'node_filesystem_avail_bytes{vm="observability",fstype="ext4",mountpoint="/"}'
+        values: "5x40"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DiscoCritico
+        exp_alerts:
+          - exp_labels: {severity: critical, resource: disco, vm: observability, mountpoint: /}
+            exp_annotations:
+              summary: "Disco quase cheio na VM observability (/)"
+              description: "/ em 95% de uso (limite: 90%). Banco, logs e backups podem parar de gravar."
+
+  # ---------------------------------------------------------------- VM sem metricas / reboot
+  - interval: 30s
+    name: VM que para de enviar metricas dispara, a que envia nao
+    input_series:
+      - series: 'node_cpu_seconds_total{mode="idle",cpu="0",vm="observability"}'
+        values: "0+10x40"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: VmSemMetricas
+        exp_alerts:
+          - exp_labels: {severity: critical, resource: coleta, vm: app}
+            exp_annotations:
+              summary: "A VM app parou de enviar metricas"
+              description: "Nenhuma metrica de servidor chegou da VM app nos ultimos 3 minutos. A VM, o Alloy ou a rede podem ter caido."
+
+  - interval: 30s
+    name: Duas VMs enviando nao disparam VmSemMetricas
+    input_series:
+      - series: 'node_cpu_seconds_total{mode="idle",cpu="0",vm="app"}'
+        values: "0+10x40"
+      - series: 'node_cpu_seconds_total{mode="idle",cpu="0",vm="observability"}'
+        values: "0+10x40"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: VmSemMetricas
+        exp_alerts: []
+
+  - interval: 30s
+    name: Mudanca do horario de boot indica reinicio
+    input_series:
+      - series: 'node_boot_time_seconds{vm="app"}'
+        values: "1000x9 2000x30"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: VmReiniciou
+        exp_alerts:
+          - exp_labels: {severity: warning, resource: boot, vm: app}
+            exp_annotations:
+              summary: "A VM app reiniciou"
+              description: "O horario de boot da VM app mudou nos ultimos 10 minutos."
+      - eval_time: 20m
+        alertname: VmReiniciou
+        exp_alerts: []
+
+  # ---------------------------------------------------------------- Containers
+  - interval: 30s
+    name: Container do backend ausente dispara
+    input_series:
+      - series: 'container_memory_working_set_bytes{vm="app",name="inventarium-front"}'
+        values: "100x40"
+      - series: 'container_memory_working_set_bytes{vm="app",name="inventarium-postgres"}'
+        values: "100x40"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ContainerAusente
+        exp_alerts:
+          - exp_labels: {severity: critical, resource: container, vm: app, name: inventarium-back}
+            exp_annotations:
+              summary: "Container inventarium-back sumiu da VM app"
+              description: "O container inventarium-back nao aparece nas metricas ha mais de 2 minutos (parou, foi removido ou o cAdvisor falhou)."
+
+  - interval: 30s
+    name: Tres containers presentes nao disparam ContainerAusente
+    input_series:
+      - series: 'container_memory_working_set_bytes{vm="app",name="inventarium-back"}'
+        values: "100x40"
+      - series: 'container_memory_working_set_bytes{vm="app",name="inventarium-front"}'
+        values: "100x40"
+      - series: 'container_memory_working_set_bytes{vm="app",name="inventarium-postgres"}'
+        values: "100x40"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ContainerAusente
+        exp_alerts: []
+
+  - interval: 30s
+    name: Container que reinicia duas vezes em 15 minutos dispara
+    input_series:
+      - series: 'container_start_time_seconds{vm="app",name="inventarium-back"}'
+        values: "100x5 200x5 300x30"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: ContainerReiniciando
+        exp_alerts:
+          - exp_labels: {severity: warning, resource: container, vm: app, name: inventarium-back}
+            exp_annotations:
+              summary: "Container inventarium-back reiniciando na VM app"
+              description: "O container inventarium-back reiniciou 2 vezes nos ultimos 15 minutos (possivel crash loop)."
+
+  - interval: 30s
+    name: Container morto por OOM dispara
+    input_series:
+      - series: 'container_oom_events_total{vm="app",name="inventarium-back"}'
+        values: "0x5 1x30"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ContainerSemMemoria
+        exp_alerts:
+          - exp_labels: {severity: critical, resource: container, vm: app, name: inventarium-back}
+            exp_annotations:
+              summary: "Container inventarium-back morto por falta de memoria"
+              description: "O kernel encerrou processos do container inventarium-back (OOM) nos ultimos 5 minutos."
+
+  # ---------------------------------------------------------------- Backend
+  - interval: 30s
+    name: Backend sem responder ao scrape dispara
+    input_series:
+      - series: 'up{job="inventarium-backend",vm="app"}'
+        values: "1x4 0x30"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: BackendFora
+        exp_alerts:
+          - exp_labels: {severity: critical, resource: backend, vm: app}
+            exp_annotations:
+              summary: "Backend fora do ar na VM app"
+              description: "O Prometheus nao consegue ler as metricas do backend ha mais de 1 minuto (container parado, reiniciando ou travado)."
+
+  - interval: 30s
+    name: Backend respondendo nao dispara BackendFora
+    input_series:
+      - series: 'up{job="inventarium-backend",vm="app"}'
+        values: "1x40"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: BackendFora
+        exp_alerts: []
+
+  - interval: 30s
+    name: 33% de respostas 5xx com trafego dispara
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="inventarium-backend",vm="app",status="200",uri="/api/itens"}'
+        values: "0+10x40"
+      - series: 'http_server_requests_seconds_count{job="inventarium-backend",vm="app",status="500",uri="/api/itens"}'
+        values: "0+5x40"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: BackendErros5xx
+        exp_alerts:
+          - exp_labels: {severity: critical, resource: backend-erros, vm: app}
+            exp_annotations:
+              summary: "Backend devolvendo erros 5xx"
+              description: "33.3% das respostas do backend foram 5xx nos ultimos 3 minutos (limite: 5%)."
+
+  - interval: 30s
+    name: Um 5xx isolado sem trafego nao dispara
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="inventarium-backend",vm="app",status="500",uri="/api/itens"}'
+        values: "0+1x40"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: BackendErros5xx
+        exp_alerts: []
+
+  - interval: 30s
+    name: Rotas do actuator nao contam como erro do backend
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="inventarium-backend",vm="app",status="503",uri="/actuator/health"}'
+        values: "0+30x40"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: BackendErros5xx
+        exp_alerts: []
+
+  - interval: 30s
+    name: Latencia p95 acima de 1,5 s dispara
+    input_series:
+      - series: 'http_server_requests_seconds_bucket{job="inventarium-backend",vm="app",uri="/api/itens",le="0.5"}'
+        values: "0x40"
+      - series: 'http_server_requests_seconds_bucket{job="inventarium-backend",vm="app",uri="/api/itens",le="2"}'
+        values: "0+15x40"
+      - series: 'http_server_requests_seconds_bucket{job="inventarium-backend",vm="app",uri="/api/itens",le="+Inf"}'
+        values: "0+15x40"
+      - series: 'http_server_requests_seconds_count{job="inventarium-backend",vm="app",uri="/api/itens"}'
+        values: "0+15x40"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: BackendLatenciaAlta
+        exp_alerts:
+          - exp_labels: {severity: warning, resource: backend-latencia, vm: app}
+            exp_annotations:
+              summary: "Backend lento (p95 acima de 1,5 s)"
+              description: "A latencia p95 do backend esta em 1.92 s ha mais de 3 minutos."
+
+  - interval: 30s
+    name: Latencia baixa nao dispara
+    input_series:
+      - series: 'http_server_requests_seconds_bucket{job="inventarium-backend",vm="app",uri="/api/itens",le="0.5"}'
+        values: "0+15x40"
+      - series: 'http_server_requests_seconds_bucket{job="inventarium-backend",vm="app",uri="/api/itens",le="2"}'
+        values: "0+15x40"
+      - series: 'http_server_requests_seconds_bucket{job="inventarium-backend",vm="app",uri="/api/itens",le="+Inf"}'
+        values: "0+15x40"
+      - series: 'http_server_requests_seconds_count{job="inventarium-backend",vm="app",uri="/api/itens"}'
+        values: "0+15x40"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: BackendLatenciaAlta
+        exp_alerts: []
+
+  - interval: 30s
+    name: Pool do Hikari a 95% dispara
+    input_series:
+      - series: 'hikaricp_connections_active{job="inventarium-backend",vm="app",pool="HikariPool-1"}'
+        values: "19x40"
+      - series: 'hikaricp_connections_max{job="inventarium-backend",vm="app",pool="HikariPool-1"}'
+        values: "20x40"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: BackendPoolBancoSaturado
+        exp_alerts:
+          - exp_labels: {severity: warning, resource: backend-banco, vm: app}
+            exp_annotations:
+              summary: "Pool de conexoes do banco quase esgotado"
+              description: "95% das conexoes do Hikari estao em uso ha mais de 2 minutos; novas requisicoes vao esperar ou falhar."
+
+  - interval: 30s
+    name: Heap da JVM a 95% dispara
+    input_series:
+      - series: 'jvm_memory_used_bytes{job="inventarium-backend",vm="app",area="heap",id="G1 Old Gen"}'
+        values: "95x40"
+      - series: 'jvm_memory_max_bytes{job="inventarium-backend",vm="app",area="heap",id="G1 Old Gen"}'
+        values: "100x40"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: BackendHeapAlto
+        exp_alerts:
+          - exp_labels: {severity: warning, resource: backend-memoria, vm: app}
+            exp_annotations:
+              summary: "Heap da JVM quase cheio"
+              description: "95% do heap da JVM esta em uso ha mais de 5 minutos (risco de OutOfMemoryError e pausas longas do GC)."
+
+  # ---------------------------------------------------------------- Borda (blackbox)
+  - interval: 30s
+    name: Site que deixa de responder dispara
+    input_series:
+      - series: 'probe_success{job="blackbox-http",instance="https://inventariumifpe.me/",vm="app"}'
+        values: "1x4 0x30"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: SiteForaDoAr
+        exp_alerts:
+          - exp_labels: {severity: critical, resource: site, job: blackbox-http, instance: "https://inventariumifpe.me/", vm: app}
+            exp_annotations:
+              summary: "Site fora do ar: https://inventariumifpe.me/"
+              description: "O teste externo de https://inventariumifpe.me/ falha ha mais de 1 minuto (sem resposta, erro HTTP ou certificado invalido)."
+
+  - interval: 30s
+    name: Site respondendo nao dispara
+    input_series:
+      - series: 'probe_success{job="blackbox-http",instance="https://inventariumifpe.me/",vm="app"}'
+        values: "1x40"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: SiteForaDoAr
+        exp_alerts: []
+
+  - interval: 30s
+    name: Site com 4 s de resposta dispara SiteLento
+    input_series:
+      - series: 'probe_duration_seconds{job="blackbox-http",instance="https://inventariumifpe.me/",vm="app"}'
+        values: "4x40"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: SiteLento
+        exp_alerts:
+          - exp_labels: {severity: warning, resource: site-latencia, job: blackbox-http, instance: "https://inventariumifpe.me/", vm: app}
+            exp_annotations:
+              summary: "Site lento: https://inventariumifpe.me/"
+              description: "O teste externo de https://inventariumifpe.me/ leva 4.0 s ha mais de 3 minutos."
+
+  - interval: 30s
+    name: Certificado com menos de 7 dias dispara, com 20 dias nao
+    input_series:
+      - series: 'probe_ssl_earliest_cert_expiry{job="blackbox-http",instance="https://inventariumifpe.me/",vm="app"}'
+        values: "432000x40"
+      - series: 'probe_ssl_earliest_cert_expiry{job="blackbox-http",instance="https://grafana.inventariumifpe.me/api/health",vm="app"}'
+        values: "1728000x40"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: CertificadoVencendo
+        exp_alerts:
+          - exp_labels: {severity: warning, resource: certificado, job: blackbox-http, instance: "https://inventariumifpe.me/", vm: app}
+            exp_annotations:
+              summary: "Certificado TLS de https://inventariumifpe.me/ vence em menos de 7 dias"
+              description: "Faltam 4d 23h 48m 0s para o certificado expirar; a renovacao automatica (certbot e push para o LB) provavelmente falhou."
+
+  # ---------------------------------------------------------------- Borda (access.log do Nginx)
+  - interval: 30s
+    name: 50 requisicoes por segundo no Nginx dispara o pico
+    input_series:
+      - series: 'loki_process_custom_nginx_http_requests_total{vm="app",status="200",host="api.inventariumifpe.me",method="GET"}'
+        values: "0+1500x40"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: NginxPicoDeRequisicoes
+        exp_alerts:
+          - exp_labels: {severity: warning, resource: trafego, vm: app}
+            exp_annotations:
+              summary: "Pico de requisicoes no Nginx"
+              description: "50 requisicoes por segundo ha mais de 1 minuto (limite: 40). Pode ser um ataque de volume."
+
+  - interval: 30s
+    name: Trafego normal nao dispara nenhum alerta do Nginx
+    input_series:
+      - series: 'loki_process_custom_nginx_http_requests_total{vm="app",status="200",host="api.inventariumifpe.me",method="GET"}'
+        values: "0+30x40"
+    alert_rule_test:
+      - {eval_time: 10m, alertname: NginxPicoDeRequisicoes, exp_alerts: []}
+      - {eval_time: 10m, alertname: NginxErros5xx, exp_alerts: []}
+      - {eval_time: 10m, alertname: NginxRateLimitAcionado, exp_alerts: []}
+      - {eval_time: 10m, alertname: NginxPossivelVarredura, exp_alerts: []}
+
+  - interval: 30s
+    name: 33% de 5xx no Nginx dispara
+    input_series:
+      - series: 'loki_process_custom_nginx_http_requests_total{vm="app",status="200",host="api.inventariumifpe.me",method="GET"}'
+        values: "0+10x40"
+      - series: 'loki_process_custom_nginx_http_requests_total{vm="app",status="502",host="api.inventariumifpe.me",method="GET"}'
+        values: "0+5x40"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: NginxErros5xx
+        exp_alerts:
+          - exp_labels: {severity: critical, resource: nginx-erros, vm: app}
+            exp_annotations:
+              summary: "Nginx devolvendo erros 5xx"
+              description: "33.3% das respostas do Nginx foram 5xx nos ultimos 3 minutos (502 e 504 indicam backend fora ou lento)."
+
+  - interval: 30s
+    name: 3 respostas 429 por segundo dispara o rate limit
+    input_series:
+      - series: 'loki_process_custom_nginx_http_requests_total{vm="app",status="429",host="api.inventariumifpe.me",method="POST"}'
+        values: "0+90x40"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: NginxRateLimitAcionado
+        exp_alerts:
+          - exp_labels: {severity: warning, resource: abuso, vm: app}
+            exp_annotations:
+              summary: "Limite de requisicoes por IP do Nginx sendo acionado"
+              description: "3.0 respostas 429 por segundo ha mais de 2 minutos: algum IP esta passando do limite (login, API ou Grafana)."
+
+  - interval: 30s
+    name: 5 respostas 404 por segundo dispara a varredura
+    input_series:
+      - series: 'loki_process_custom_nginx_http_requests_total{vm="app",status="404",host="inventariumifpe.me",method="GET"}'
+        values: "0+150x40"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: NginxPossivelVarredura
+        exp_alerts:
+          - exp_labels: {severity: warning, resource: varredura, vm: app}
+            exp_annotations:
+              summary: "Muitas respostas 403, 404 ou 444 no Nginx"
+              description: "5.0 respostas 403/404/444 por segundo ha mais de 2 minutos: padrao de varredura de rotas ou de Host invalido."
+
+  # ---------------------------------------------------------------- Autovigilancia
+  - interval: 30s
+    name: O Watchdog dispara sempre
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: Watchdog
+        exp_alerts:
+          - exp_labels: {severity: none}
+            exp_annotations:
+              summary: "Observabilidade viva"
+              description: "Mensagem periodica de heartbeat: o Prometheus avalia as regras e o Alertmanager entrega no Discord."
+
+  - interval: 30s
+    name: Alertmanager que para de responder dispara
+    input_series:
+      - series: 'up{job="alertmanager",instance="alertmanager:9093"}'
+        values: "1x4 0x30"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ObservabilidadeAlvoFora
+        exp_alerts:
+          - exp_labels: {severity: critical, resource: observabilidade, job: alertmanager, instance: "alertmanager:9093"}
+            exp_annotations:
+              summary: "Componente de observabilidade fora: alertmanager"
+              description: "O Prometheus nao consegue ler alertmanager ha mais de 2 minutos."
+
+  - interval: 30s
+    name: Falha de envio ao Discord dispara
+    input_series:
+      - series: 'alertmanager_notifications_failed_total{integration="discord"}'
+        values: "0+2x40"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AlertmanagerFalhaNoEnvio
+        exp_alerts:
+          - exp_labels: {severity: critical, resource: observabilidade, integration: discord}
+            exp_annotations:
+              summary: "Alertmanager nao consegue entregar avisos (discord)"
+              description: "Os envios para discord estao falhando (webhook do Discord ausente, invalido ou sem rede). Confira o arquivo de segredo e o log do container obs-alertmanager."
+
+  - interval: 30s
+    name: Falha de avaliacao de regra dispara
+    input_series:
+      - series: 'prometheus_rule_evaluation_failures_total{rule_group="x"}'
+        values: "0+1x40"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: PrometheusFalhaNasRegras
+        exp_alerts:
+          - exp_labels: {severity: warning, resource: observabilidade}
+            exp_annotations:
+              summary: "O Prometheus falhou ao avaliar regras de alerta"
+              description: "Houve falhas de avaliacao de regra nos ultimos 5 minutos; algum alerta pode nao estar funcionando."

@@ -96,11 +96,12 @@ test("the Alloy configuration of the app VM (with backend metrics) is valid", { 
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
-test("the Alloy configuration of the observability VM (empty backend.alloy) is valid", { skip }, () => {
+test("the Alloy configuration of the observability VM (empty backend.alloy and nginx.alloy) is valid", { skip }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alloy-obs-"));
   try {
     fs.copyFileSync(path.join(alloyDir, "config.alloy"), path.join(dir, "config.alloy"));
     fs.writeFileSync(path.join(dir, "backend.alloy"), "");
+    fs.writeFileSync(path.join(dir, "nginx.alloy"), "");
     const result = validate(dir, { OBS_HOST: "127.0.0.1", VM_NAME: "observability" });
     assert.equal(result.status, 0, result.stdout + result.stderr);
   } finally {
