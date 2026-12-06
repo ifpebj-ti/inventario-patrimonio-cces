@@ -2,6 +2,7 @@ package clp.inventory.controller;
 
 import clp.inventory.dto.PermissionDto;
 import clp.inventory.service.PermissionService;
+import clp.inventory.utils.UserIds;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -74,6 +75,6 @@ public class PermissionController {
   }
 
   private long actingUserId(HttpServletRequest request) {
-    return Long.parseLong(request.getAttribute("id_user").toString());
+    return UserIds.parse(request.getAttribute("id_user"));
   }
 }

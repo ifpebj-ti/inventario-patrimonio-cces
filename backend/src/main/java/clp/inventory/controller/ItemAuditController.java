@@ -4,6 +4,7 @@ import clp.inventory.dto.ItemAuditDto;
 import clp.inventory.service.AuthorizationService;
 import clp.inventory.service.ItemAuditService;
 import clp.inventory.service.ItemService;
+import clp.inventory.utils.UserIds;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -59,7 +60,7 @@ public class ItemAuditController {
           @RequestParam(required = false)
           Long targetSectorId,
       HttpServletRequest request) {
-    long userId = Long.parseLong(request.getAttribute("id_user").toString());
+    long userId = UserIds.parse(request.getAttribute("id_user"));
     if (itemId != null) {
       itemService.findAccessibleItem(itemId, userId);
     } else if (targetSectorId != null) {

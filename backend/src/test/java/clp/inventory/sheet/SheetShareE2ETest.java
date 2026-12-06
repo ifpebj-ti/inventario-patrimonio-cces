@@ -297,7 +297,7 @@ class SheetShareE2ETest {
     var limited = send(manager, inventory, mail(ALLOWED));
 
     assertThat(limited.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
-    assertThat(Long.parseLong(limited.getHeaders().getFirst(HttpHeaders.RETRY_AFTER))).isPositive();
+    assertThat(limited.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).matches("[1-9][0-9]*");
     assertThat(audits(inventory))
         .extracting(InventoryAudit::status)
         .containsExactly(

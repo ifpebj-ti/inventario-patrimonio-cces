@@ -9,6 +9,7 @@ import clp.inventory.model.Item;
 import clp.inventory.service.ItemService;
 import clp.inventory.service.SheetShareService;
 import clp.inventory.service.generatePdf.ItemPdfService;
+import clp.inventory.utils.UserIds;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -331,6 +332,6 @@ public class ItemController {
   }
 
   private long actingUserId(HttpServletRequest request) {
-    return Long.parseLong(request.getAttribute("id_user").toString());
+    return UserIds.parse(request.getAttribute("id_user"));
   }
 }

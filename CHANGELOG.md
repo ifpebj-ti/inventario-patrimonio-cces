@@ -19,6 +19,11 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 - Backend: desvalidar um item (`PATCH /item/{id}/validate` com `{ "isValid": false }`, ou `PUT` com `isValid` falso) passa a exigir administrador ou gestor do setor e inventário aberto; antes o operador desvalidava pelo `PUT`. O `PATCH` deixa de devolver `200` sem aplicar nada.
 - Backend: `GET /item/export-sheet` e `POST /item/send-email-sheet` passam a exigir administrador ou gestor do setor do inventário (`MANAGE_SECTOR`). Consulta e Operador, que antes exportavam, recebem `403`; o front esconde os botões para eles. O envio só aceita destinatário de domínio permitido, e o `200` agora significa que o servidor de e-mail aceitou a mensagem (antes voltava antes do envio).
 
+### Security
+
+- Dependências npm da raiz e do frontend atualizadas para eliminar os alertas altos e críticos do Dependabot (entre eles `proxy-addr`, `fast-uri`, `js-yaml`, `minimatch`); `next` 16.4.5.
+- Backend: id de usuário não numérico na credencial responde `401` em vez de `500`; a lista de observações do item não pode mais ser alterada por fora da entidade.
+
 ### Added
 
 - CI: OWASP ZAP (DAST) na esteira. O job `zap-baseline-production` do `release.yml` roda um scan passivo em produção depois do deploy (só se o deploy ocorreu; `deploy-production.js` passa a expor `deployed`), e o workflow `dast.yml` roda um scan ativo da API num stack efêmero, manual e semanal. Resultados vão para o Code Scanning (SARIF, conversor em `.github/scripts/zap/`) e para artifacts por 14 dias. Gate informativo; regras em `.zap/rules.tsv`. Documentação em `docs/wiki/DAST-com-OWASP-ZAP.md` e ADR 0011.

@@ -7,6 +7,7 @@ import clp.inventory.dto.UserSummaryDto;
 import clp.inventory.model.Sector;
 import clp.inventory.service.SectorAllocationService;
 import clp.inventory.service.SectorService;
+import clp.inventory.utils.UserIds;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -276,6 +277,6 @@ public class SectorController {
   }
 
   private long actingUserId(HttpServletRequest request) {
-    return Long.parseLong(request.getAttribute("id_user").toString());
+    return UserIds.parse(request.getAttribute("id_user"));
   }
 }
