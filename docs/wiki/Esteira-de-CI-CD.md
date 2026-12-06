@@ -129,6 +129,26 @@ Foi avaliada a atualização automática do changelog pela Action. Ela não foi 
 
 O runner da PR constrói uma imagem descartável `linux/amd64`, suficiente para o Trivy validar o conteúdo antes do merge. Depois da aprovação e apenas na release, o Docker Buildx, com emulação QEMU, reconstrói as imagens e publica uma lista de manifestos com as variantes `linux/amd64` e `linux/arm64` sob a mesma tag `vX.Y.Z`. Portanto, um `docker compose pull` em uma VM x86_64 baixa a variante `amd64`, enquanto uma VM ARM64 baixa a variante `arm64`, sem alterar as variáveis `BACKEND_IMAGE` e `FRONTEND_IMAGE`.
 
+### Build multi-arquitetura sem emulação
+
+Na release `v8.6.1`, o `npm ci` do frontend em `arm64`, emulado por QEMU, abortou com `qemu: uncaught target signal 4 (Illegal instruction)`. O processo não encerrou e o job ficou parado por quase 4 horas, até ser cancelado. Sem as imagens, a GitHub Release, o deploy e o scan do ZAP não rodaram.
+
+Como funciona agora:
+
+- Os estágios de build dos dois `Dockerfile` usam `FROM --platform=$BUILDPLATFORM`: compilam uma arquitetura nativa do runner, porque o JavaScript e o JAR gerados não dependem de CPU.
+- Os binários nativos do frontend (`sharp`, usado pelo `next/image`) vêm do estágio `native-deps`, que baixa a variante da arquitetura de destino respeitando o `package-lock.json`.
+- Só o estágio final roda na arquitetura de destino. Ele ainda usa QEMU para `apk upgrade` e criação do usuário.
+- O job de build tem `timeout-minutes: 60`, para uma trava não segurar a fila `release-main`.
+
+Para validar localmente (a PR só constrói `amd64`):
+
+```bash
+docker build --platform linux/arm64 --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID=teste ./frontend
+docker build --platform linux/arm64 ./backend
+```
+
+Limitações: uma nova dependência com binário nativo fora do escopo `@img` precisa ser copiada também pelo estágio `native-deps`.
+
 ## Direção Desejada
 
 A esteira ainda não faz deploy automático de ambiente nem rollback operacional completo. O desenho abaixo mostra a direção desejada sem dizer que tudo isso já existe.
@@ -170,3 +190,4 @@ flowchart TD
 | 1.6 | 2026-09-28 | Inclusão do changelog versionado e publicação de imagens GHCR multi-arquitetura (`amd64` e `arm64`). |
 | 1.7 | 2026-11-14 | Correção da informação sobre testes do frontend (unitários e E2E já rodam na CI), registro da situação da cobertura e link para a Estratégia de Testes. |
 | 1.8 | 2026-11-17 | Semgrep passa a ser bloqueante e a rodar em todo PR; actions fixadas por SHA, `cooldown` no Dependabot e `secrets` explícitos no workflow `Release`. |
+| 1.9 | 2026-12-05 | Build das imagens sem compilação sob QEMU e limite de tempo no job de build. |

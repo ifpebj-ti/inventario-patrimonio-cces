@@ -6,6 +6,10 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 ## [Unreleased]
 
+### Fixed
+
+- CI: a release deixa de travar no build `arm64`. Os estágios de build das imagens rodam na arquitetura do runner (sem compilação sob QEMU), o frontend recebe o `sharp` da arquitetura de destino e o job de build tem limite de 60 minutos.
+
 ### Breaking Changes
 
 - Backend (FIN-09): item com histórico de validação (qualquer linha em `im_item_audit`: validou, desvalidou ou marcou como não localizado) não é mais excluído. `DELETE /inventory/delete-item` e `DELETE /inventory/{id}` respondem `409` com o motivo em vez de `500`. `DELETE /inventory/clear-items` passa a remover só os itens sem histórico, mantém os outros e responde `200` com `{ "removed", "kept", "message" }` (antes `204`). `POST /inventory/add-items` só recusa (`409`) enquanto houver item sem histórico, em vez de recusar qualquer inventário com itens, e a linha da planilha que repete o código de um item que ficou é recusada (`400`, "Código já consta no inventário"; a importação continua tudo ou nada). `POST /inventory/validate-sheet` com `inventoryId` aplica as mesmas regras.
