@@ -121,6 +121,30 @@ O Trivy mantém no SARIF todos os achados para auditoria, inclusive `LOW` e `MED
 
 Relatórios brutos não devem ser commitados a cada execução. Eles são dados transitórios, podem crescer rapidamente e podem revelar detalhes de dependências ou caminhos internos. A evidência operacional fica nos artifacts e no Code Scanning; uma retenção versionada separada só deve ser criada se houver exigência formal de auditoria.
 
+## Relatórios de Teste
+
+Os resultados dos testes ficam visíveis em três lugares, como já acontece com os scans de segurança. Nenhum relatório é commitado no repositório.
+
+| Onde | O que tem | Quando | Retenção |
+| --- | --- | --- | --- |
+| Resumo da execução (aba *Summary* do workflow) | Tabela com testes, falhas, ignorados, tempo e cobertura do backend | Em `Quality` e `Infra CI`, a cada PR que roda a suíte | A mesma da execução |
+| Artefatos `backend-test-report`, `backend-coverage-report`, `frontend-test-report`, `scripts-test-report` | HTML do JUnit/JaCoCo, HTML do Playwright e XML JUnit | Mesmo momento, também quando o teste passa | 14 dias |
+| Assets da GitHub Release: `test-report-vX.Y.Z.zip` e `.md` | Todas as suítes rodadas na tag publicada | A cada release | Permanente |
+
+Como funciona:
+
+- `.github/scripts/tests/summarize.js` lê os XML JUnit (Gradle, Playwright e `node:test`) e o XML do JaCoCo e gera o Markdown.
+- `.github/workflows/test-report.yml` roda backend, frontend e scripts em uma ref e monta o artefato `test-report` (90 dias). O workflow `Release` o chama na tag e o job `attach-test-report` anexa o pacote à GitHub Release. Também pode ser disparado manualmente em *Actions > Test report > Run workflow*.
+- O relatório **não bloqueia o deploy**. Se um teste falhar na tag, o deploy segue, o pacote é anexado mostrando a falha e a execução da release fica vermelha.
+
+Para gerar localmente, na raiz do repositório:
+
+```bash
+node .github/scripts/tests/summarize.js --suite "Backend=backend/build/test-results/test" --jacoco backend/build
+```
+
+Limitações: o frontend não mede cobertura; como os testes da release rodam na mesma execução, a próxima release só começa depois deles (fila `release-main`).
+
 ## Changelog e Imagens Multi-Arquitetura
 
 O `CHANGELOG.md` é um registro versionado e revisável das entregas. Em PRs com `patch`, `minor` ou `major`, a pessoa autora deve incluir ou atualizar manualmente a seção da versão planejada, usando o tipo de release e o resumo de `## O que foi feito`. Caso o tipo mude, a entrada também deve ser ajustada na mesma PR antes do merge.
@@ -191,3 +215,4 @@ flowchart TD
 | 1.7 | 2026-11-14 | Correção da informação sobre testes do frontend (unitários e E2E já rodam na CI), registro da situação da cobertura e link para a Estratégia de Testes. |
 | 1.8 | 2026-11-17 | Semgrep passa a ser bloqueante e a rodar em todo PR; actions fixadas por SHA, `cooldown` no Dependabot e `secrets` explícitos no workflow `Release`. |
 | 1.9 | 2026-12-05 | Build das imagens sem compilação sob QEMU e limite de tempo no job de build. |
+| 1.10 | 2026-12-05 | Resumo e artefatos de teste na CI e pacote de relatórios anexado a cada release. |
