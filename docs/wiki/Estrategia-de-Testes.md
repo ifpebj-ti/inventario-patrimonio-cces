@@ -1,122 +1,213 @@
 # Estratégia de Testes
 
-Esta página descreve como o Inventarium é testado: quais camadas existem, que ferramenta cada uma usa, como rodar os testes localmente, onde eles rodam na CI e qual é a meta de cobertura. Os números e comandos foram conferidos no repositório em 2026-11-14.
+Esta página define **o que** o Inventarium testa, **por quê**, **com quais ferramentas**, **onde** os testes rodam e **quando** uma mudança pode ser entregue. Os números foram medidos na release v8.6.4 (commit `8cacfc8`), cujo relatório completo está anexado à [GitHub Release](https://github.com/ifpebj-ti/inventario-patrimonio-cces/releases).
 
-## Visão Geral
+## 1. Objetivos
 
-| Camada | Onde fica | Ferramenta | O que valida | Banco de dados |
+1. Impedir que uma mudança quebre o que já funciona (regressão), principalmente regras de autorização, importação e conferência de itens.
+2. Provar que cada requisito do [Requisitos do Sistema](./Requisitos-do-Sistema) tem ao menos um teste automatizado que o exercita.
+3. Dar sinal rápido ao time: o resultado de cada execução vira resumo no job, artefato e anexo da release (seção 10).
+4. Manter evidência para a avaliação acadêmica: cobertura medida, gates na esteira e relatórios arquivados.
+
+## 2. Escopo
+
+| Dentro do escopo | Fora do escopo (hoje) |
+| --- | --- |
+| API Spring Boot, regras de negócio, autorização, migrations Liquibase | Testes de carga e desempenho (seção 12) |
+| Interface Next.js: validações, fluxos de tela e controle de acesso | Câmera física e Login com Google reais em teste automatizado |
+| Scripts de CI, Nginx, Compose, Terraform e deploy (testes de configuração) | Teste de usabilidade com usuários finais |
+| Segurança: SAST, dependências, imagens, segredos e DAST | Teste de invasão manual |
+
+## 3. Abordagem: prioridade por risco
+
+Testamos mais onde o erro custa mais. A tabela mostra o risco, o que o protege e onde está o teste.
+
+| Risco | Impacto | Proteção principal |
+| --- | --- | --- |
+| Usuário ver ou alterar dados de outro setor (BOLA/IDOR) | Alto: vazamento de patrimônio | Testes E2E de autorização por perfil e por setor, com casos negativos (`AccessControlE2ETest`, `ViewPermissionE2ETest`, `SectorMembersE2ETest`) |
+| Sessão roubada continuar válida | Alto | `SessionRevocationE2ETest`, `LoginRateLimitE2ETest`, testes unitários do limitador |
+| Importação gravar dados pela metade ou duplicados | Alto: inventário inconsistente | `InventoryItemsE2ETest`, `ImportConcurrencyTest`, `UniqueNamesConcurrencyTest`, `MoneyTest` |
+| Migration estragar dados existentes | Alto e difícil de desfazer | 5 testes `Migration*Test` com PostgreSQL real |
+| Finalizar inventário com itens pendentes | Médio: dado oficial incorreto | `InventoryCompletionE2ETest`, `ItemNotFoundE2ETest`, `inventory-completion.spec.ts` |
+| Exposição de endpoints internos ou CORS aberto | Alto | `ActuatorExposureE2ETest`, `CorsE2ETest`, `CorsConfigTest` |
+| Vulnerabilidade em dependência, imagem ou código | Alto | Dependabot, Trivy, Semgrep, CodeQL, Secretlint e ZAP (seção 5) |
+| Configuração de infraestrutura quebrar o deploy | Alto | Testes de script e `nginx -t` (seção 4) |
+| Layout quebrado em telas pequenas | Baixo | `responsive.spec.ts` |
+
+## 4. Níveis de teste
+
+| Nível | Onde fica | Ferramenta | Testes (v8.6.4) | O que valida |
 | --- | --- | --- | --- | --- |
-| Unitário do backend | `backend/src/test/java` | JUnit 5, Mockito | Regras isoladas: geração de QR Code e PDF, envio de e-mail, CORS, filtros de observabilidade, conclusão de inventário. | Nenhum |
-| E2E do backend (integração) | `backend/src/test/java`, classes `*E2ETest` | Spring Boot Test, `TestRestTemplate`, Testcontainers | A aplicação inteira por HTTP: autenticação, permissões, setores, salas, inventários, itens, importação de CSV e PDFs. | PostgreSQL 15 real, em container |
-| Migrations do backend | `backend/src/test/java/clp/inventory/migration` | Spring Boot Test, Testcontainers | Que cada migration do Liquibase transforma os dados existentes como esperado. | PostgreSQL 15 real, em container |
-| Unitário do frontend | `frontend/tests/unit` | `node --test` | Schemas de validação de formulário e formatação da versão do app exibida na tela. | Nenhum |
-| E2E do frontend | `frontend/tests/e2e` | Playwright (Chromium) | Fluxos de tela: controle de acesso, administração, conclusão e filtros de inventário, salas, responsividade e importação de planilha. | Nenhum: a API é simulada |
+| Unitário do backend | `backend/src/test/java` (`*Test`) | JUnit 5, Mockito | incluído nos 495 | Regras isoladas: dinheiro, limitador de login, PDF e QR Code, e-mail, política de envio da planilha, conclusão de inventário |
+| Integração e E2E do backend | `backend/src/test/java` (`*E2ETest`, 27 classes) | Spring Boot Test, `TestRestTemplate`, Testcontainers | 495 no total do backend | A aplicação inteira por HTTP: autenticação, permissões, setores, salas, inventários, itens, importação, exportação |
+| Concorrência | `service/ImportConcurrencyTest`, `UniqueNamesConcurrencyTest` | JUnit 5, Testcontainers | incluído | Requisições simultâneas não duplicam nomes nem importam duas vezes |
+| Migrations | `backend/src/test/java/clp/inventory/migration` | Spring Boot Test, Testcontainers | incluído (5 classes) | Cada migration transforma os dados existentes como esperado |
+| Unitário do frontend | `frontend/tests/unit` (4 arquivos) | `node --test` | 19 | Schemas Zod, versão do app, limpeza do código lido pelo leitor e opções do cookie de sessão |
+| E2E do frontend | `frontend/tests/e2e` (9 especificações) | Playwright | 206 | Fluxos de tela com a API simulada: acesso por perfil, administração, conclusão, filtros, não localizado, salas, sessão, planilha e responsividade |
+| Scripts e configuração | `.github/scripts` (13 arquivos) | `node --test` | 123 | Workflows, Nginx, Compose de produção, Terraform do edge, deploy, template de PR, conversão do ZAP |
+| Validação de configuração | `infra/scripts/test-nginx-config.sh` | `nginx -t` em container | 1 verificação | O Nginx versionado sobe e a configuração é válida |
 
 ```mermaid
 flowchart BT
-    unit["Unitários<br/>backend (JUnit/Mockito) e frontend (node --test)<br/>rápidos, sem banco"]
-    integ["Integração e migrations<br/>backend com PostgreSQL real (Testcontainers)"]
-    e2e["E2E de tela<br/>frontend com Playwright e API simulada"]
-
+    unit["Unitários<br/>backend, frontend e scripts<br/>rápidos, sem banco"]
+    integ["Integração, concorrência e migrations<br/>backend com PostgreSQL real"]
+    e2e["E2E de tela<br/>Playwright com API simulada"]
+    sec["Segurança<br/>SAST, SCA, imagens, segredos, DAST"]
     unit --> integ --> e2e
+    unit --> sec
 ```
 
-A maior parte da confiança do backend vem dos testes E2E com banco real, que passam pela segurança, pelo controller, pelo service e pelo PostgreSQL. Os testes unitários ficam para o que não precisa do contexto do Spring (geração de PDF e QR Code, e-mail, configuração de CORS). No frontend, os testes de tela usam uma API simulada, então não provam a integração com o backend real.
+A maior parte da confiança do backend vem dos E2E com banco real, que passam por segurança, controller, service e PostgreSQL. No frontend a API é simulada, então esses testes não provam a integração com o backend real (seção 13).
 
-## Backend
+## 5. Testes de segurança
 
-### Como é escrito
+| Tipo | Ferramenta | Quando roda | Bloqueia? |
+| --- | --- | --- | --- |
+| Autorização e autenticação (positivos e negativos) | Testes E2E do backend | Em todo PR de backend | Sim (`Backend format and tests`) |
+| Segredos no código | Secretlint (hook local e CI) e Trivy | PR e commit | Sim |
+| SAST | Semgrep | PR para `main` | Sim (`Semgrep SAST`) |
+| Dependências e imagens | Trivy, Dependabot | PR, release e semanal | Sim para `HIGH` e `CRITICAL` (Trivy) |
+| Análise de código | CodeQL | PR e `main` | Aparece no PR |
+| DAST ativo da API | OWASP ZAP em stack efêmero | Semanal, manual e PR de backend | Sim, para regras de injeção e execução remota ([ADR 0012](https://github.com/ifpebj-ti/inventario-patrimonio-cces/blob/main/docs/architecture/adr/0012-gate-bloqueante-no-scan-ativo-do-zap.md)); não é check obrigatório |
+| DAST passivo em produção | OWASP ZAP baseline | Fim de cada release | Não (informativo) |
 
-- Cada teste E2E sobe a aplicação com `@SpringBootTest(webEnvironment = RANDOM_PORT)` e um `PostgreSQLContainer` do Testcontainers, ligado por `@ServiceConnection`. O Liquibase roda de verdade no container, então o schema testado é o da aplicação.
-- As requisições são HTTP reais por `TestRestTemplate`, com um JWT assinado com um segredo de teste (`security.token.secret`), como o filtro de segurança espera.
-- `TestAccess` (`testsupport/`) monta usuários de teste: administrador, gestor, operador e consulta, com ou sem alocação em um setor. Use-o em vez de criar usuários à mão.
-- Os testes ficam agrupados por domínio, em pacotes como `access`, `auth`, `inventory`, `itemaudit`, `permission`, `role`, `room`, `sector`, `security` e `migration`.
-- Efeitos externos que não fazem parte do teste são trocados por mocks. O envio de e-mail, por exemplo, é um `@MockitoBean EmailService` nos testes de endpoint; o envio em si é testado em `EmailServiceTest`.
+Detalhes do ZAP em [DAST com OWASP ZAP](./DAST-com-OWASP-ZAP) e dos gates em [Esteira de CI/CD](./Esteira-de-CI-CD).
 
-### Como rodar
+## 6. Ambientes e dados de teste
 
-```bash
+| Ambiente | Banco | Dados | Uso |
+| --- | --- | --- | --- |
+| Testes do backend (local e CI) | PostgreSQL 15 em container descartável (Testcontainers) | Criados por cada teste, com nomes únicos, via `TestAccess` (administrador, gestor, operador e consulta) | Integração e E2E |
+| Testes do frontend (local e CI) | Nenhum | API simulada com `page.route` e dados fictícios | E2E de tela |
+| Stack local (`docker compose`) | PostgreSQL do Compose | Contas `teste.*` e um inventário de exemplo, ligados por variáveis de ambiente | Testes manuais e capturas do [Manual de Uso](./Manual-de-Uso) |
+| Stack efêmero do DAST | PostgreSQL do runner | Credenciais descartáveis geradas na execução | Scan ativo do ZAP |
+| Produção | PostgreSQL da VM | Dados reais | Somente leitura por scans passivos; nunca testes ativos |
+
+Regras: dados reais nunca entram em testes; contas de teste usam senhas fortes em variáveis de ambiente e ficam desligadas quando a variável é vazia.
+
+## 7. Como rodar
+
+```powershell
+# Raiz: scripts de CI, Nginx, Compose, Terraform e deploy
+npm run test:github
+
+# Backend (precisa do Docker, por causa do Testcontainers)
 cd backend
-./gradlew test                       # roda tudo e gera o relatório de cobertura
-./gradlew test --tests '*SectorE2ETest'   # uma classe
+.\gradlew.bat test jacocoTestCoverageVerification
+
+# Frontend
+cd ..\frontend
+npm run test:unit
+npx playwright install chromium    # só na primeira vez
+npm run test:e2e                   # no Windows usa o Microsoft Edge instalado
+
+# Configuração do Nginx (precisa do Docker)
+bash infra/scripts/test-nginx-config.sh
 ```
 
-O Docker precisa estar ligado, por causa dos Testcontainers. A execução completa leva cerca de 1 minuto e meio. Em 2026-11-14 ela tinha 304 testes e nenhuma falha.
+No Linux e no macOS, use `./gradlew`. Em CI o Playwright usa Chromium, 1 worker e 1 nova tentativa (`retries: 1`) para absorver instabilidade de navegador; o teste que só passa na segunda tentativa aparece como `flaky` no relatório.
 
-### Convenções para testes novos
+## 8. Critérios de entrada e saída
 
-- Todo endpoint novo ganha um teste E2E com o caminho de sucesso e os de erro previstos (por exemplo 400, 403 e 404). Os códigos esperados são os que o endpoint declara no Swagger.
-- Nome do arquivo: `*E2ETest` para testes com a aplicação inteira e `*Test` para os unitários.
-- Teste comportamento que o código realmente tem. Quando um teste revelar um comportamento estranho (por exemplo, um `PUT` em inventário inexistente responder 400), registre-o no teste com um comentário em vez de escondê-lo.
-- Cada teste cria os próprios dados, com nomes únicos, para não depender da ordem de execução.
+**Entrada** (para testar): issue vinculada, branch `feat/`, `fix/`, `docs/`, `infra/` ou `ci/`, e ambiente com Docker para o backend.
 
-## Frontend
+**Saída de um PR** (para poder entrar em `main`): todos os checks obrigatórios do ruleset passam e a branch está atualizada.
 
-### Testes unitários
+| Check obrigatório | O que garante |
+| --- | --- |
+| `Secret scan` | Nenhum segredo no código |
+| `Commit messages` | Conventional Commits |
+| `Validate linked issue and release type` | Issue vinculada e tipo de release |
+| `Backend format and tests` | Testes do backend e cobertura de linhas de pelo menos 80% (só roda quando o backend muda) |
+| `Trivy container and dependency scans / Container images` | Sem `HIGH` ou `CRITICAL` |
+| `Semgrep SAST` | Sem achados do Semgrep |
 
-```bash
-cd frontend
-npm run test:unit        # node --test tests/unit/*.test.ts
-```
+Os testes do frontend e do ZAP rodam em PRs que mudam as respectivas áreas, mas **não** são checks obrigatórios (workflow filtrado por caminho não pode ser obrigatório sem travar os demais PRs). O revisor deve olhar o resultado antes do merge.
 
-Hoje são dois arquivos: `validations.test.ts` (schemas de e-mail, login e inventário) e `app-version.test.ts` (função `formatAppVersion`). Rodam direto no Node, sem navegador.
+**Saída de uma release:** após o merge, o workflow `Release` reconstrói as imagens, repete os scans e só publica no GHCR se passarem. Em seguida roda o `Test report` (seção 10) e o ZAP passivo em produção.
 
-### Testes E2E
+## 9. Rastreabilidade
 
-```bash
-cd frontend
-npx playwright install chromium   # só na primeira vez
-npm run test:e2e                  # playwright test
-```
+| Requisito | Testes do backend | Testes do frontend |
+| --- | --- | --- |
+| RF-01 Autenticação institucional | `GoogleLoginE2ETest`, `SystemAdminLoginE2ETest`, `LoginRateLimitE2ETest`, `SessionRevocationE2ETest`, `UserServiceGoogleLoginTest`, `LoginAttemptLimiterTest` | `session.spec.ts`, `session-cookie.test.ts`, `validations.test.ts` |
+| RF-02 Gestão de inventários | `InventorySectorE2ETest`, `InventoryCompletionE2ETest`, `InventoryCompletionTest`, `InventoryTest`, `UniqueNamesConcurrencyTest` | `inventory-completion.spec.ts`, `inventory-filters.spec.ts` |
+| RF-03 Importação e gestão de itens | `InventoryItemsE2ETest`, `ImportConcurrencyTest`, `ItemEditRulesE2ETest`, `InventoryItemRemovalTest`, `MoneyTest` | `spreadsheet.spec.ts` |
+| RF-04 Leitura de código | (só no frontend) | `scan-code.test.ts` (limpeza do código lido). Câmera real: sem teste automatizado |
+| RF-05 Validação e acompanhamento | `ItemValidationE2ETest`, `ItemNotFoundE2ETest`, `ItemRoomValidationE2ETest`, `ItemObservationsTest` | `item-not-found.spec.ts`, `inventory-completion.spec.ts` |
+| RF-06 Exportação | `SheetShareE2ETest`, `SheetEmailPolicyTest`, `SheetEmailLimiterTest`, `EmailServiceTest`, `PdfGenerationTest` | `spreadsheet.spec.ts` |
+| RF-07 Setores, perfis e permissões | `SectorE2ETest`, `SectorMembersE2ETest`, `RoleE2ETest`, `PermissionE2ETest`, `SeedDataE2ETest`, `RoomE2ETest`, `UserSectorRoleE2ETest` | `administration.spec.ts`, `rooms.spec.ts` |
+| RF-08 Autorização por setor | `AccessControlE2ETest`, `ViewPermissionE2ETest` | `access-control.spec.ts` |
+| RF-09 Auditoria | `ItemHistoryDeletionE2ETest`, `ItemValidationE2ETest`, `ItemNotFoundE2ETest` | `item-not-found.spec.ts` |
+| RNF-02 Evolução segura do banco | 5 classes `Migration*Test` | — |
+| RNF-03 e RNF-04 Autenticação e autorização | Testes de `auth`, `access`, `security` | `access-control.spec.ts` |
+| RNF-05 Proteção de segredos | — | Secretlint e Trivy (seção 5) |
+| RNF-06 e RNF-07 Qualidade e rastreabilidade | — | `validate-pr-template.test.js`, `test-report-workflow.test.js` |
+| RNF-08 Entrega reprodutível | — | `container-build.test.js`, `deploy-production.test.js`, `production-compose.test.js` |
+| RNF-09 Observabilidade e operação | `NoiseFilteringSpanPredicateTest` | `observability-compose.test.js`, `alloy-compose.test.js`, `nginx-config.test.js` |
+| RNF-10 Usabilidade em campo | — | `responsive.spec.ts` (sem rolagem horizontal em telas pequenas) |
 
-São sete especificações em `tests/e2e`: `access-control`, `administration`, `inventory-completion`, `inventory-filters`, `responsive`, `rooms` e `spreadsheet`. O Playwright sobe o `next dev` sozinho em `127.0.0.1:3100` (com `PLAYWRIGHT_TEST=1`) e executa com um worker, em sequência. As chamadas à API são interceptadas com `page.route` e respondidas por dados simulados, então esses testes **não** sobem backend nem banco. Quando um teste falha, o Playwright guarda o trace (`retain-on-failure`); na CI ele é publicado como artefato.
+A coluna "frontend" também reúne os testes de scripts, que ficam em `.github/scripts`. Os requisitos estão em [Requisitos do Sistema](./Requisitos-do-Sistema), cuja tabela de status está parcialmente desatualizada: a rastreabilidade acima vale por conter nomes de testes que existem.
 
-## Cobertura de Testes
+## 10. Relatórios de teste na pipeline
+
+Cada execução deixa evidência, do mesmo modo que os scans de segurança:
+
+| Onde | O que fica | Por quanto tempo |
+| --- | --- | --- |
+| Resumo do job (aba *Summary* da execução) | Tabela de testes, falhas, ignorados, tempo e cobertura | Vida da execução |
+| Artefato `test-report` do workflow `Test report` | Resumo e relatórios JUnit, JaCoCo e HTML do Playwright | 90 dias |
+| Anexo da GitHub Release (`test-report-vX.Y.Z.zip` e `.md`) | O mesmo pacote, junto da versão publicada | Permanente |
+| `coverage-backend.json` na release | Valor do selo de cobertura do README | Permanente |
+| Code Scanning (aba *Security*) | SARIF de Semgrep, Trivy, CodeQL e ZAP | Enquanto o alerta existir |
+
+O `Test report` roda logo após o merge em `main`, sem bloquear o deploy. Mais detalhes em [Esteira de CI/CD](./Esteira-de-CI-CD).
+
+## 11. Cobertura
 
 | Item | Valor |
 | --- | --- |
-| Métrica do gate | Cobertura de **linhas** do backend, medida pelo JaCoCo |
+| Métrica do gate | Cobertura de **linhas** do backend (JaCoCo) |
+| Gate configurado | 80% de linhas (`jacocoTestCoverageVerification`) |
+| Medido em v8.6.4 | **94,1%** das linhas e 82,9% dos ramos |
 | Meta da Unidade 1 | Pelo menos 70% |
-| Meta da Unidade 2 | Acima de 90% |
-| Gate configurado | 80% de linhas (`jacocoTestCoverageVerification`, ligado ao `check` e executado na CI) |
-| Cobertura medida em 2026-11-14 | **93,4%** das linhas (2.045 de 2.190); 83,0% dos branches |
+| Meta da Unidade 2 | Acima de 90% (hoje o backend atende; o gate ainda é de 80%) |
+| Frontend | **Não medido** |
 
-Para medir localmente:
+Para ver por pacote e por classe: `backend/build/reports/jacoco/test/html/index.html` depois de `gradlew test`.
 
-```bash
-cd backend
-./gradlew test jacocoTestCoverageVerification
-# relatório navegável: backend/build/reports/jacoco/test/html/index.html
-# relatório em XML:    backend/build/reports/jacoco/test/jacocoTestReport.xml
-```
+## 12. Testes de carga
 
-O build, e o check `Backend format and tests` da CI, falham quando a cobertura de linhas fica abaixo de 80%. O piso do gate (80%) é menor que a meta da Unidade 2 (acima de 90%): ele impede regressões grandes, mas a meta continua sendo perseguida acima dele. O relatório HTML mostra a cobertura por pacote e por classe e marca, no código, as linhas sem teste; é o ponto de partida para decidir onde escrever o próximo teste.
+Esta seção está reservada. Os testes de carga ficam a cargo de outro integrante da equipe e serão descritos aqui (objetivo, cenários, ferramenta, metas e resultados) quando existirem.
 
-A métrica escolhida é a de linhas porque a de branches (83,0%) tem menos folga e oscila mais com mudanças pequenas. Código sem chamador não deve ser mantido só para existir: ele conta como cobertura perdida e deve ser removido.
+## 13. Defeitos e responsabilidades
 
-## Onde os Testes Rodam na CI
+**Fluxo de um defeito:** abrir uma issue com o template *Bug*, criar a branch `fix/...`, escrever primeiro o teste que reproduz o erro, corrigir, abrir o PR com `Closes #N` e marcar o tipo de release (`patch`).
 
-Os testes rodam no workflow `Quality`, para PRs que alteram a respectiva aplicação. A [Esteira de CI/CD](./Esteira-de-CI-CD) detalha o gatilho de cada job.
-
-| Job | O que executa |
+| Papel | Responsabilidade nos testes |
 | --- | --- |
-| `Quality / Backend format and tests` | `./gradlew spotlessCheck` (informativo) e `./gradlew test` (bloqueante). |
-| `Quality / Frontend spreadsheet tests` | `npm run test:unit` e, depois de instalar o Chromium, `npm run test:e2e`. Publica os traces do Playwright como artefato. |
-| `Quality / Frontend lint` | `npm run lint` (ESLint), informativo. |
+| Backend e banco de dados (Lucas) | Testes E2E, de concorrência e de migration do backend |
+| Frontend, UX e UI (Camille) | Testes unitários e E2E do frontend |
+| DevOps e infraestrutura (Pedro) | Pipeline, scans, testes de scripts e configuração, relatórios |
 
-## O Que Ainda Não Existe
+Quem altera comportamento escreve ou atualiza o teste no mesmo PR; PR sem teste para o que mudou não é entregue.
+
+## 14. Limitações conhecidas
 
 | Lacuna | Situação |
 | --- | --- |
-| Cobertura do frontend | Não há medição nem meta numérica para o frontend. Os 93,4% são do backend. |
-| Badge de cobertura | Não há badge no README. |
-| Integração frontend + backend | Os E2E do frontend usam API simulada e os do backend não passam pela interface. Nenhum teste automatizado exercita as duas pontas juntas. |
-| Testes de segurança dinâmicos | Cobertos de forma informativa pelo OWASP ZAP (baseline passivo em produção após cada release e scan ativo da API num stack efêmero toda semana), conforme [DAST com OWASP ZAP](DAST-com-OWASP-ZAP.md). Ainda não bloqueiam o merge nem a release. |
-| Testes de carga | Não existem. |
+| Integração frontend + backend | Os E2E do frontend usam API simulada: erro de contrato entre as duas pontas não é detectado. Exemplo real: a API devolve o preço do item como texto formatado (`R$ 3.500,00`) e a página do item o trata como número, mostrando `R$ NaN`; os mocks usavam número, e os testes passavam |
+| Cobertura do frontend | Sem medição nem meta numérica |
+| Câmera e Login com Google | Só verificados manualmente em produção |
+| Exportação e fórmulas | A planilha é XLSX com células de texto (Apache POI), então valores começando por `=` não viram fórmula; não há teste que prove isso |
+| Testes de carga | Sem execução (seção 12) |
+| Navegador | CI usa Chromium e o Windows usa Edge; Firefox e Safari não são testados |
+| Check do ZAP | Não é obrigatório no ruleset |
 
 ## Histórico
 
 | Versão | Data | Descrição |
 | --- | --- | --- |
-| 1.0 | 2026-11-14 | Criação da página de Estratégia de Testes com camadas, comandos, cobertura, execução na CI e lacunas. |
-| 1.1 | 2026-11-17 | Gate de cobertura de linhas passa a rodar na CI, com piso de 80%. |
+| 1.0 | 2026-11-14 | Criação da página com camadas, comandos, cobertura, CI e lacunas. |
+| 1.1 | 2026-11-17 | Gate de cobertura de linhas na CI, com piso de 80%. |
+| 2.0 | 2026-12-06 | Reescrita: objetivos, escopo, risco, segurança, ambientes, critérios, rastreabilidade, relatórios na pipeline, defeitos e limitações; números da v8.6.4. |
