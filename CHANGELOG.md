@@ -10,8 +10,13 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 - Documentação: link do protótipo, equipe, backlog e selo de cobertura no README; templates de issue para bug, melhoria e documentação; `CODEOWNERS`.
 
+### Fixed
+
+- README: o selo de cobertura mostrava "custom badge: domain is blocked", porque o shields.io bloqueia `github.com` em selos `endpoint`. Os JSON passam a ficar na branch `badges`, gravada pelo job `publish-badges` do `release.yml`, e o selo lê `raw.githubusercontent.com`.
+
 ### Changed
 
+- README: selos de CI (`Test report` em push na `main`), Release, Deploy, Cobertura e DAST; saem Quality e Security scans, que só rodam em PR e apareciam como "no status". O `Test report` passa a rodar também em push na `main` (exceto mudanças só de documentação).
 - CI: o scan ativo do OWASP ZAP passa a reprovar a execução em regras de injeção e execução remota e roda nos PRs de backend (ADR 0012).
 - CHANGELOG: as entradas acumuladas desde a v8.3.0 foram distribuídas pelas versões publicadas.
 

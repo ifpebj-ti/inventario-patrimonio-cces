@@ -121,9 +121,21 @@ O Trivy mantém no SARIF todos os achados para auditoria, inclusive `LOW` e `MED
 
 Relatórios brutos não devem ser commitados a cada execução. Eles são dados transitórios, podem crescer rapidamente e podem revelar detalhes de dependências ou caminhos internos. A evidência operacional fica nos artifacts e no Code Scanning; uma retenção versionada separada só deve ser criada se houver exigência formal de auditoria.
 
-## Selo de cobertura
+## Selos do README (CI, CD e cobertura)
 
-A cada release o workflow `Test report` calcula a cobertura de linhas do backend e anexa `coverage-backend.json` à GitHub Release. O selo do README lê o arquivo da **última** release pelo shields.io. Limitações: o valor é o da última release, não o da `main` em andamento; se os testes falharem nessa release, o relatório do JaCoCo não é gerado e o selo fica indisponível. O frontend ainda não tem medição de cobertura.
+| Selo | De onde vem | Quando muda |
+| --- | --- | --- |
+| **CI** | Último resultado do workflow `Test report` em push na `main` (backend, frontend e scripts) | A cada merge que altera código; só documentação (`docs/`, `*.md`) não dispara |
+| **Release** | Última GitHub Release | A cada release |
+| **Deploy** | Arquivo `deploy.json` da branch `badges` | A cada release: `vX.Y.Z ok` (verde) ou `vX.Y.Z falhou` (vermelho) |
+| **Cobertura do backend** | Arquivo `coverage-backend.json` da branch `badges` | A cada release, com a cobertura de linhas do JaCoCo |
+| **DAST** | Último scan ativo do OWASP ZAP agendado na `main` | Toda segunda-feira |
+
+**Por que há uma branch `badges`.** O shields.io bloqueia `github.com` e `api.github.com` como origem de um selo `endpoint` (o erro é *custom badge: domain is blocked*), mas aceita `raw.githubusercontent.com`. Por isso o job `publish-badges` do `release.yml` grava os dois JSON na branch `badges`, pela API de conteúdo do GitHub, sem checkout e sem executar código do repositório. A branch não é protegida pelo ruleset da `main` e guarda só esses dois arquivos. O job valida o formato do valor de cobertura lido do artefato antes de gravar.
+
+**Por que Quality e Security scans não aparecem.** Esses workflows rodam só em pull request; o selo de workflow olha a `main`, onde nunca há execução, e mostra "no status". O resultado deles já é exigido para o merge.
+
+Limitações: o selo de cobertura e o de deploy refletem a **última release**, não a `main` em andamento; se os testes falharem na release, o relatório do JaCoCo não é gerado e o selo de cobertura mantém o valor anterior. O frontend ainda não tem medição de cobertura. Para recriar a branch, publique uma release ou grave os JSON manualmente na branch `badges`.
 
 ## Relatórios de Teste
 

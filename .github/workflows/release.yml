@@ -221,6 +221,70 @@ jobs:
           FRONTEND_URL: https://inventariumifpe.me/
         run: node .github/scripts/release/deploy-production.js
 
+  publish-badges:
+    name: Publish badges
+    needs:
+      - release
+      - publish-github-release
+      - test-report
+      - deploy-production
+    # always(): atualiza o selo de cobertura mesmo se o deploy falhar, e o de deploy com o resultado real.
+    if: always() && needs.publish-github-release.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # Sem checkout: este job so recebe dados (artefato) e fala com a API; nenhum codigo do repositorio roda aqui.
+      - name: Download test report
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: test-report
+          path: test-report
+
+      - name: Write badges to the badges branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+          DEPLOY_RESULT: ${{ needs.deploy-production.result }}
+          DEPLOYED: ${{ needs.deploy-production.outputs.deployed }}
+        run: |
+          set -euo pipefail
+
+          # O shields.io bloqueia github.com e api.github.com em badge "endpoint"; raw.githubusercontent.com e aceito.
+          put() {
+            local name="$1" file="$2" sha
+            sha="$(gh api "repos/${GH_REPO}/contents/${name}?ref=badges" --jq .sha 2>/dev/null || true)"
+            args=(-X PUT "repos/${GH_REPO}/contents/${name}" -f "message=chore(badges): atualiza ${name} (${TAG})" -f "branch=badges" -f "content=$(base64 -w0 "${file}")")
+            if [ -n "${sha}" ]; then args+=(-f "sha=${sha}"); fi
+            gh api "${args[@]}" > /dev/null
+          }
+
+          # Cobertura: so aceita o formato esperado, o arquivo vem de um artefato.
+          src="$(find test-report -name coverage-backend.json 2>/dev/null | head -n 1 || true)"
+          if [ -n "${src}" ]; then
+            message="$(jq -r '.message' "${src}")"
+            color="$(jq -r '.color' "${src}")"
+            if [[ "${message}" =~ ^[0-9]+(\.[0-9]+)?%$ ]] && [[ "${color}" =~ ^[a-z]+$ ]]; then
+              jq -n --arg m "${message}" --arg c "${color}" '{schemaVersion: 1, label: "cobertura backend", message: $m, color: $c}' > coverage-backend.json
+              put coverage-backend.json coverage-backend.json
+            fi
+          fi
+
+          # Deploy: so quando o deploy realmente foi tentado.
+          if [ "${DEPLOY_RESULT}" = "success" ] && [ "${DEPLOYED}" = "true" ]; then
+            message="${TAG} ok"; color="brightgreen"
+          elif [ "${DEPLOY_RESULT}" = "failure" ]; then
+            message="${TAG} falhou"; color="red"
+          else
+            message=""
+          fi
+          if [ -n "${message}" ]; then
+            jq -n --arg m "${message}" --arg c "${color}" '{schemaVersion: 1, label: "deploy", message: $m, color: $c}' > deploy.json
+            put deploy.json deploy.json
+          fi
+
   zap-baseline-production:
     name: OWASP ZAP baseline (production)
     needs:

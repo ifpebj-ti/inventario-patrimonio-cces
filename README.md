@@ -8,9 +8,11 @@
 [![Pull requests abertos](https://img.shields.io/github/issues-pr/ifpebj-ti/inventario-patrimonio-cces?style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/pulls)
 [![Forks](https://img.shields.io/github/forks/ifpebj-ti/inventario-patrimonio-cces?style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/network/members)
 [![Stars](https://img.shields.io/github/stars/ifpebj-ti/inventario-patrimonio-cces?style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/stargazers)
-[![Quality](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/quality.yml)
-[![Security scans](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/security-scans.yml/badge.svg?branch=main)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/security-scans.yml)
-[![Cobertura do backend](https://img.shields.io/endpoint?style=flat-square&url=https%3A%2F%2Fgithub.com%2Fifpebj-ti%2Finventario-patrimonio-cces%2Freleases%2Flatest%2Fdownload%2Fcoverage-backend.json)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/ifpebj-ti/inventario-patrimonio-cces/test-report.yml?branch=main&event=push&label=CI&style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/test-report.yml)
+[![Release](https://img.shields.io/github/v/release/ifpebj-ti/inventario-patrimonio-cces?style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/releases/latest)
+[![Deploy](https://img.shields.io/endpoint?style=flat-square&url=https%3A%2F%2Fraw.githubusercontent.com%2Fifpebj-ti%2Finventario-patrimonio-cces%2Fbadges%2Fdeploy.json)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/release.yml)
+[![Cobertura do backend](https://img.shields.io/endpoint?style=flat-square&url=https%3A%2F%2Fraw.githubusercontent.com%2Fifpebj-ti%2Finventario-patrimonio-cces%2Fbadges%2Fcoverage-backend.json)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/releases/latest)
+[![DAST](https://img.shields.io/github/actions/workflow/status/ifpebj-ti/inventario-patrimonio-cces/dast.yml?branch=main&event=schedule&label=DAST&style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/dast.yml)
 
 Inventarium e um monorepo do projeto academico de gerenciamento de inventário. Ele agrupa a API backend, a aplicação web e a documentação do produto.
 
