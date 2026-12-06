@@ -510,7 +510,7 @@ public class ItemService {
     Item existingItem = requireItem(itemId);
     authorizationService.requireOperateInventory(userId, inventoryOf(existingItem));
 
-    existingItem.observations().clear();
+    existingItem.clearObservations();
 
     if (newNotesStrings != null && !newNotesStrings.isEmpty()) {
       for (ObservationDto noteText : newNotesStrings) {

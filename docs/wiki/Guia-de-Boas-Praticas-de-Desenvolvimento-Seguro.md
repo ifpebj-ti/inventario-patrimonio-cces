@@ -238,3 +238,27 @@ Antes do merge, revise:
 | Versão | Data | Descrição |
 | --- | --- | --- |
 | 1.0 | 2026-09-15 | Criação do guia de desenvolvimento seguro com resumo do fluxo de versionamento e release. |
+
+## Manutenção de dependências e do Code Quality
+
+Meta da segunda unidade: Maintainability e Reliability do GitHub Code Quality acima de Good e nenhum alerta alto ou crítico no Dependabot.
+
+O que foi feito:
+
+- Dependências transitivas atualizadas pelos lockfiles (`npm update` e `npm audit fix`, sem `--force`).
+- `overrides` em `frontend/package.json`: `@typescript-eslint/typescript-estree@6` passa a usar `minimatch` 9.0.7 ou superior, porque fixa a versão vulnerável 9.0.3.
+- Conversão do id do usuário concentrada em `clp.inventory.utils.UserIds`. Use esse helper em vez de `Long.parseLong`.
+- `Item.observations()` devolve visão somente leitura; para limpar use `clearObservations()`.
+
+Como conferir:
+
+```bash
+npm audit                      # raiz
+npm --prefix frontend audit
+gh api "repos/ifpebj-ti/inventario-patrimonio-cces/dependabot/alerts?state=open&severity=high,critical"
+gh api repos/ifpebj-ti/inventario-patrimonio-cces/code-quality/findings
+```
+
+Os alertas e achados do GitHub só são recalculados depois do merge em `main`; o Code Quality também roda semanalmente.
+
+Limitações: restam alertas moderados e baixos presos a `@rocketseat/eslint-config` e `nookies`, que exigem troca ou upgrade com quebra de compatibilidade.

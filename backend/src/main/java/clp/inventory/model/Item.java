@@ -3,6 +3,7 @@ package clp.inventory.model;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -144,8 +145,15 @@ public class Item {
     return qrCode;
   }
 
+  /** Visao somente leitura; para alterar use addObservation e clearObservations. */
   public List<Observation> observations() {
-    return observations;
+    return observations == null ? null : Collections.unmodifiableList(observations);
+  }
+
+  public void clearObservations() {
+    if (observations != null) {
+      observations.clear();
+    }
   }
 
   public LocalDateTime validatedAt() {

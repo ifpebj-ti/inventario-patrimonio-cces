@@ -4,6 +4,7 @@ import clp.inventory.dto.GoogleUserInfo;
 import clp.inventory.model.User;
 import clp.inventory.repository.SectorAllocationRepository;
 import clp.inventory.repository.UserRepository;
+import clp.inventory.utils.UserIds;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import java.util.List;
@@ -102,7 +103,7 @@ public class UserService {
     Algorithm algorithm = Algorithm.HMAC256(secretKey);
     String uid = JWT.require(algorithm).withIssuer("inventory").build().verify(token).getSubject();
 
-    var user = userRepository.findById(Long.parseLong(uid));
+    var user = userRepository.findById(UserIds.parse(uid));
 
     return user.orElseThrow(() -> new RuntimeException("User not found"));
   }

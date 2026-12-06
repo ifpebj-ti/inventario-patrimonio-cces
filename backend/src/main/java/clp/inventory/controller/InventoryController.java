@@ -14,6 +14,7 @@ import clp.inventory.service.ItemService;
 import clp.inventory.utils.AuthenticationUtils;
 import clp.inventory.utils.Money;
 import clp.inventory.utils.RoomNames;
+import clp.inventory.utils.UserIds;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -85,7 +86,7 @@ public class InventoryController {
     try {
       String userId = request.getAttribute("id_user").toString();
       Inventory newInventory =
-          inventoryService.createInventory(inventoryDto, Long.parseLong(userId));
+          inventoryService.createInventory(inventoryDto, UserIds.parse(userId));
 
       // Retorna o DTO enriquecido com status, setor e total de itens.
       return ResponseEntity.status(HttpStatus.CREATED).body(inventoryService.toDto(newInventory));
@@ -115,7 +116,7 @@ public class InventoryController {
   public ResponseEntity<?> getInventory(
       @PathVariable long inventoryId,
       @Parameter(hidden = true) @RequestHeader("Authorization") String authHeader) {
-    long userId = Long.parseLong(authenticationUtils.getUserIdFromToken(authHeader));
+    long userId = UserIds.parse(authenticationUtils.getUserIdFromToken(authHeader));
     Inventory inventory = inventoryService.getAccessibleInventory(inventoryId, userId);
     return ResponseEntity.ok(
         Map.of(
@@ -150,7 +151,7 @@ public class InventoryController {
   public ResponseEntity<?> finishInventory(
       @PathVariable long inventoryId,
       @Parameter(hidden = true) @RequestHeader("Authorization") String authHeader) {
-    long userId = Long.parseLong(authenticationUtils.getUserIdFromToken(authHeader));
+    long userId = UserIds.parse(authenticationUtils.getUserIdFromToken(authHeader));
     try {
       return ResponseEntity.ok(
           inventoryService.toDto(inventoryService.finishInventory(inventoryId, userId)));
@@ -211,7 +212,7 @@ public class InventoryController {
       @Parameter(hidden = true) @RequestHeader("Authorization") String authHeader) {
     String userId = authenticationUtils.getUserIdFromToken(authHeader);
     try {
-      inventoryService.deleteInventory(inventoryId, Long.parseLong(userId));
+      inventoryService.deleteInventory(inventoryId, UserIds.parse(userId));
       return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
     } catch (ResponseStatusException | DataIntegrityViolationException e) {
       // A FK da auditoria vira 409 no ApiExceptionHandler, não 400.
@@ -241,7 +242,7 @@ public class InventoryController {
     String userId = authenticationUtils.getUserIdFromToken(authHeader);
     try {
       Inventory updatedInventory =
-          inventoryService.updateInventory(inventoryId, inventoryDto, Long.parseLong(userId));
+          inventoryService.updateInventory(inventoryId, inventoryDto, UserIds.parse(userId));
       return ResponseEntity.status(HttpStatus.OK).body(inventoryService.toDto(updatedInventory));
     } catch (ResponseStatusException e) {
       throw e;
@@ -554,7 +555,7 @@ public class InventoryController {
   public ResponseEntity<?> getInventories(HttpServletRequest request) {
     try {
       String userId = request.getAttribute("id_user").toString();
-      List<Inventory> inventories = inventoryService.getUserInventories(Long.parseLong(userId));
+      List<Inventory> inventories = inventoryService.getUserInventories(UserIds.parse(userId));
 
       // A listagem devolve os dados necessários para filtros, ordenação e indicadores sem expor a
       // entidade.
@@ -626,7 +627,7 @@ public class InventoryController {
   }
 
   private long actingUserId(HttpServletRequest request) {
-    return Long.parseLong(request.getAttribute("id_user").toString());
+    return UserIds.parse(request.getAttribute("id_user"));
   }
 
   /**

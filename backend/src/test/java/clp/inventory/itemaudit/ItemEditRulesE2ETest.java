@@ -342,6 +342,29 @@ class ItemEditRulesE2ETest {
     assertThat((List<?>) item.getBody().get("observations")).hasSize(1);
   }
 
+  @Test
+  void savingNotesReplacesThePreviousOnesInsteadOfAppending() {
+    Scenario s = new Scenario();
+    String url = s.itemUrl() + "/notes";
+    status(
+        s.operator,
+        HttpMethod.PATCH,
+        url,
+        List.of(Map.of("content", "primeira"), Map.of("content", "segunda")));
+
+    assertThat(status(s.operator, HttpMethod.PATCH, url, List.of(Map.of("content", "terceira"))))
+        .isEqualTo(HttpStatus.OK);
+
+    var item = call(s.manager, HttpMethod.GET, s.itemUrl(), null, Map.class);
+    var observations = (List<?>) item.getBody().get("observations");
+    assertThat(observations).hasSize(1);
+    assertThat(observations.get(0).toString()).contains("terceira");
+
+    assertThat(status(s.operator, HttpMethod.PATCH, url, List.of())).isEqualTo(HttpStatus.OK);
+    var cleared = call(s.manager, HttpMethod.GET, s.itemUrl(), null, Map.class);
+    assertThat((List<?>) cleared.getBody().get("observations")).isEmpty();
+  }
+
   // ------------------------------------------------------- desvalidar o item
 
   @Test
