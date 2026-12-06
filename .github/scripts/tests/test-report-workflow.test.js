@@ -47,3 +47,10 @@ test("os testes dos scripts rodam quando um Dockerfile muda", () => {
   assert.match(infra, /- "backend\/Dockerfile"/);
   assert.match(infra, /- "frontend\/Dockerfile"/);
 });
+
+test("os artefatos sao baixados fora do workspace", () => {
+  const bundle = job(read(".github/workflows/test-report.yml"), "bundle");
+  const download = bundle.slice(bundle.indexOf("download-artifact"), bundle.indexOf("- name: Summarize"));
+
+  assert.match(download, /path: \$\{\{ runner\.temp \}\}\/test-report/);
+});
