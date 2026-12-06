@@ -72,6 +72,23 @@ test("o selo de cobertura e gerado e anexado a release com nome fixo", () => {
 
   assert.match(job(report, "backend"), /--badge build\/coverage-backend\.json/);
   assert.match(job(release, "attach-test-report"), /gh release upload [^\n]*coverage-backend\.json|coverage-backend\.json[\s\S]*gh release upload/);
-  // O selo do README aponta para o arquivo da ultima release.
-  assert.ok(readme.includes("releases%2Flatest%2Fdownload%2Fcoverage-backend.json"));
+  // O shields.io bloqueia github.com em badge "endpoint": o README le a branch "badges" por raw.githubusercontent.com.
+  assert.ok(readme.includes("raw.githubusercontent.com%2Fifpebj-ti%2Finventario-patrimonio-cces%2Fbadges%2Fcoverage-backend.json"));
+  assert.doesNotMatch(readme, /endpoint[^)]*url=https%3A%2F%2Fgithub\.com/);
+});
+
+test("o job de selos escreve so na branch badges, sem checkout, e o README usa esses selos", () => {
+  const badges = job(release, "publish-badges");
+  const readme = read("README.md");
+
+  assert.match(badges, /contents: write/);
+  assert.doesNotMatch(badges, /actions\/checkout/);
+  assert.match(badges, /branch=badges/);
+  assert.match(badges, /coverage-backend\.json/);
+  assert.match(badges, /deploy\.json/);
+  assert.ok(readme.includes("raw.githubusercontent.com%2Fifpebj-ti%2Finventario-patrimonio-cces%2Fbadges%2Fdeploy.json"));
+  // CI e DAST usam workflows que rodam na main; Quality e Security so rodam em PR e nao entram no README.
+  assert.match(read(".github/workflows/test-report.yml"), /push:\s+branches:\s+- main/);
+  assert.ok(readme.includes("test-report.yml?branch=main&event=push"));
+  assert.doesNotMatch(readme, /workflows\/(quality|security-scans)\.yml\/badge\.svg/);
 });

@@ -4,9 +4,18 @@ name: Test report
 # merge e anexa o pacote a GitHub Release; tambem pode ser disparado manualmente em uma branch.
 # Nao recebe ref como entrada de proposito: checkout de ref livre em contexto privilegiado permite
 # executar codigo nao revisado (alertas do CodeQL). Na release testa a main; manual, a branch escolhida.
+# Em push na main roda como CI da main (selo "CI" do README); mudancas so de documentacao nao disparam.
 on:
   workflow_call:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/CODEOWNERS"
 
 permissions:
   contents: read
