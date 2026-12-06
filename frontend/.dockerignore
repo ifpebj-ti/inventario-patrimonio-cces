@@ -18,3 +18,7 @@ yarn-error.log
 *.cache
 
 README.md
+
+# Relatorios de teste
+test-reports
+playwright-report
