@@ -99,9 +99,29 @@ Os itens 14 a 21 foram adicionados ao JSON versionado a partir da leitura do có
 - privilegio excessivo da credencial de runtime no banco;
 - falta de baseline CSP para reduzir impacto de XSS.
 
+## Revisão de status em 2026-12-06
+
+A tabela acima registra o estado da revisão de 2026-10-11, que é o do JSON versionado. Conferindo o código da v8.6.4, estes itens mudaram. O JSON do Threat Dragon **ainda não foi atualizado**: uma nova revisão datada do arquivo continua pendente.
+
+| ID | Estado atual | Evidência |
+| --- | --- | --- |
+| 3 | Mitigated | O login recusa conta cujo identificador do Google difere do cadastrado e conta desativada (`UserService`) |
+| 4, 5 e 8 | Mitigated | A autorização por setor é conferida no service em toda leitura, escrita e exportação, com testes negativos entre perfis e setores (`AccessControlE2ETest`, `ViewPermissionE2ETest`, `SectorMembersE2ETest`) |
+| 6 | Mitigated | Auditoria de cada ação sobre itens (`im_item_audit`) e de cada exportação ou envio, inclusive os recusados (`im_inventory_audit`) |
+| 11 | Mitigated | O e-mail de destino só aceita o domínio permitido, com limite de envios e auditoria (`SheetShareE2ETest`) |
+| 12 | Mitigated | No máximo 10 envios por hora por usuário |
+| 14 | Mitigated | `POST /auth/logout` revoga a sessão no servidor; o JWT dura 8 horas e carrega `jti` e versão de sessão (`SessionRevocationE2ETest`) |
+| 21 | Mitigated, com ressalva | A CSP está imposta; mantém `'unsafe-inline'` em scripts por causa do Next.js |
+| 2 | Open, reduzido | O cookie ganhou `Secure` e a CSP está imposta, mas o token continua legível por JavaScript (sem `HttpOnly`) |
+| 7 e 17 | Open, mudou | A importação é só CSV (o XLSX deixou de ser lido), tudo ou nada; vale o limite padrão do Spring para o tamanho do arquivo e não há limite explícito de linhas |
+| 18 | Open, risco baixo | A exportação é XLSX com células de texto, então valores iniciados por `=` não viram fórmula; falta um teste que prove isso |
+| 9, 10, 16, 19 e 20 | Open | Sem mudança conferida. O usuário do banco usado pela aplicação tem privilégios amplos e a conexão JDBC não usa TLS |
+
+O [Guia de Segurança e Privacidade](./Guia-de-Seguranca-e-Privacidade) resume os controles ativos e as limitações para quem não é da equipe técnica.
+
 ## Ameaças da infraestrutura de produção (OCI)
 
-Revisão de 2026-10-11, referente ao ADR 0006 (veja [Architecture Decision Records](./Architecture-Decision-Records)) e ao [runbook de deploy](./Deploy-em-Produção-OCI). Estas ameaças ainda não estão no JSON do Threat Dragon; entrarão em um segundo diagrama da infraestrutura. Cada linha traz o controle já implementado e o risco que continua aberto.
+Revisão de 2026-10-11, referente ao ADR 0006 (veja [Architecture Decision Records](./Architecture-Decision-Records)) e ao [runbook de deploy](./Deploy-em-Producao-OCI). Estas ameaças ainda não estão no JSON do Threat Dragon; entrarão em um segundo diagrama da infraestrutura. Cada linha traz o controle já implementado e o risco que continua aberto.
 
 | ID | Ameaça | Controle implementado | Risco residual / ação |
 | --- | --- | --- | --- |
