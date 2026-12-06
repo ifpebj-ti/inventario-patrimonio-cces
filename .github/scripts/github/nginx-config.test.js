@@ -20,8 +20,7 @@ function listConf(dir) {
 function serverBlocks(text) {
   const blocks = [];
   const pattern = /(^|\n)\s*server\s*\{/g;
-  let match;
-  while ((match = pattern.exec(text)) !== null) {
+  while (pattern.exec(text) !== null) {
     let depth = 1;
     let i = pattern.lastIndex;
     while (i < text.length && depth > 0) {
