@@ -183,6 +183,15 @@ não por clique, então se o container for recriado, voltam sozinhos:
 - `dashboards/backend.json`: dashboard da aplicação.
 - `dashboards/infraestrutura.json`: dashboard do servidor e dos containers.
 
+### 4.7 Alertmanager e blackbox (os avisos)
+
+Até aqui a stack só mostrava. Dois containers novos fazem ela **avisar**:
+
+- **Alertmanager** recebe os alertas que o Prometheus dispara (as regras estão em `infra/observability/prometheus/rules/`) e os entrega no Discord por um webhook. Ele agrupa alertas parecidos, inibe o aviso quando já existe o crítico do mesmo recurso e repete o crítico a cada 30 minutos. A URL do webhook é um segredo e fica num arquivo da VM, não no Git.
+- **blackbox_exporter** testa por fora, a cada 30 segundos, o site, a API e o Grafana, e a validade do certificado. É o alerta que reflete o que o usuário enxerga.
+
+O `nginx.alloy` faz o Alloy ler o `access.log` do Nginx, o que gera as métricas dos alertas de pico de requisições, 5xx, 429 e varredura. O alerta `Watchdog` está sempre ativo e vira um *heartbeat* a cada 4 horas: se parar de chegar, a observabilidade caiu. Detalhes e passo a passo em `docs/wiki/Deploy-em-Producao-OCI.md` (seção 4.16) e no ADR 0013.
+
 ## 5. Quem fala com quem
 
 | Dado | De → Para | Quem inicia | Protocolo e porta |

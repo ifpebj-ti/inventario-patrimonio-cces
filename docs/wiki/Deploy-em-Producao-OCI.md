@@ -620,6 +620,102 @@ Cria no Terraform o **Load Balancer** (LB) e o **WAF**, e liga o HTTPS dele. **N
 **Limitações conhecidas:** a semântica exata de `CHECK` e o catálogo foram lidos da documentação e do plano, mas só o primeiro apply mostra se a OCI aceita tudo (limite de regras por política, por exemplo); o WAF inspeciona só os primeiros 8 KB do corpo; as exceções do bloqueio (webhook do Portainer, `actuator/health`, token Google, campo de senha) ainda não existem, porque dependem dos falsos positivos reais, e são a etapa 3; a imagem da CLI da OCI usa a tag `latest`.
 
 
+### 4.16 Alertas e avisos no Discord (ADR 0013)
+
+A VM de observabilidade passa a **avisar** quando algo sai do normal: o Prometheus avalia as regras de alerta e o **Alertmanager** entrega a mensagem num canal privado do Discord. Os alertas não dependem do Grafana nem da VM da aplicação: se a aplicação cair, o aviso sai da VM de observabilidade. Não há porta nova nem mudança no NSG (os containers novos ficam só na rede interna do compose).
+
+**O que foi adicionado**
+
+| Peça | Onde | Para quê |
+| --- | --- | --- |
+| Regras de alerta | `infra/observability/prometheus/rules/*.yml` | 27 alertas em quatro grupos: infraestrutura, backend, borda e autovigilância |
+| Testes das regras | `infra/observability/prometheus/tests/alertas.test.yml` | Um caso de disparo por alerta e casos que não devem disparar (`promtool test rules`) |
+| Alertmanager | container `obs-alertmanager` | Agrupa, inibe e entrega no Discord |
+| `blackbox_exporter` | container `obs-blackbox` | Testa por fora a URL pública (front, `/actuator/health` da API e Grafana) e a validade do certificado |
+| `nginx.alloy` | `infra/alloy/nginx.alloy` (só na VM da aplicação) | Lê o `access.log` do Nginx do host, manda os logs ao Loki e gera métricas de status e latência |
+| Dashboard | Grafana, pasta Inventarium, **Inventarium - Borda e Alertas** | Status HTTP, 429, 5xx, latência do Nginx, testes externos, certificado e alertas ativos |
+| Scripts | `infra/scripts/observability-vm/` | `set-discord-webhook.sh` (grava o segredo) e `send-test-alert.sh` (alerta de teste) |
+
+**Alertas** (limiares iniciais; ajuste depois de olhar os dashboards). Em cada recurso há um aviso (`warning`) e um crítico (`critical`); o crítico silencia o aviso do mesmo recurso e da mesma VM.
+
+| Grupo | Alertas |
+| --- | --- |
+| Infraestrutura (por VM) | CPU acima de 85% por 3 min (aviso) e 95% por 2 min (crítico); memória 85% e 93%; disco 80% e 90%; VM sem enviar métricas por 3 min; VM reiniciou; container do backend, front ou Postgres ausente, reiniciando em loop ou morto por falta de memória |
+| Backend | Backend fora (1 min); mais de 5% de respostas 5xx (com tráfego mínimo); p95 acima de 1,5 s; pool do Hikari acima de 90%; heap da JVM acima de 90% |
+| Borda | Site fora do ar (teste externo falhando por 1 min); site lento (mais de 3 s); certificado com menos de 7 dias; mais de 40 requisições por segundo no Nginx; 5xx no Nginx; respostas 429 (rate limit) e 403/404/444 (varredura) |
+| Autovigilância | Alertmanager, Loki ou blackbox fora; falha ao entregar no Discord; falha ao avaliar regras; **heartbeat** |
+
+**Heartbeat:** o alerta `Watchdog` está sempre ativo e vira uma mensagem "Observabilidade viva" a cada 4 horas. **Se o canal ficar mais de 4 horas em silêncio, a observabilidade caiu** (não há verificador externo à OCI).
+
+**1. Criar o canal e o webhook (no Discord, no computador)**
+
+1. Crie um servidor (ou use um existente) e um canal privado, por exemplo `#inventarium-alertas`.
+2. Engrenagem do canal → *Integrações* → *Webhooks* → *Novo webhook* → *Copiar URL do webhook*.
+3. Guarde a URL num arquivo **fora do repositório**. Nunca a cole em issue, PR, chat ou log: quem tem a URL posta no canal.
+4. Para incluir colegas, convide-os para o servidor pelo link de convite do Discord. Nada muda no código.
+
+**2. Publicar a stack e o coletor** (na raiz do repositório, no Git Bash; `<IP_RESERVADO>` é o IP público da VM da aplicação):
+
+```bash
+infra/scripts/deploy-observability.sh <IP_RESERVADO>      # Prometheus, Alertmanager, blackbox, regras e dashboard
+infra/scripts/deploy-alloy.sh app <IP_RESERVADO>          # Alloy da VM da aplicação passa a ler o access.log do Nginx
+```
+
+O `bootstrap-observability.sh` cria o arquivo de segredo vazio (0600, dono 65534) **antes** de subir o compose, porque o Docker criaria um diretório no lugar se ele não existisse, e recarrega Prometheus, Alertmanager e blackbox com `SIGHUP` (uma configuração inválida é recusada e a anterior continua valendo). Enquanto o webhook não for gravado, o bootstrap avisa que os alertas não serão entregues.
+
+**3. Gravar o webhook na VM.** Interativo (a URL não aparece na tela nem no histórico):
+
+```bash
+ssh -t -J opc@<IP_RESERVADO> opc@10.42.0.74 'sudo /opt/inventarium-observability/bin/set-discord-webhook.sh'
+```
+
+Ou, a partir de um arquivo local com a URL em uma linha (sem aparecer em argumento nem em tela):
+
+```bash
+ssh -J opc@<IP_RESERVADO> opc@10.42.0.74 'sudo /opt/inventarium-observability/bin/set-discord-webhook.sh --from-stdin' < discord-webhook.txt
+```
+
+O script valida o formato `https://discord.com/api/webhooks/<número>/<token>` (a mensagem de erro nunca repete o valor), grava no mesmo arquivo sem trocar o inode (um `mv` deixaria o container lendo o arquivo antigo) e não precisa reiniciar nada. Para **trocar** o webhook (vazou, ou o canal mudou), apague-o no Discord, crie outro e rode o script de novo.
+
+**4. Testar a entrega** (alerta de teste que se resolve sozinho em 2 minutos):
+
+```bash
+ssh -J opc@<IP_RESERVADO> opc@10.42.0.74 'sudo /opt/inventarium-observability/bin/send-test-alert.sh warning'
+```
+
+A mensagem `[ALERTA] TesteDeAlerta` chega em cerca de 10 segundos e a `[RESOLVIDO]`, em até 2 minutos. O heartbeat chega logo depois do primeiro deploy.
+
+**5. Conferir que está funcionando**
+
+```bash
+ssh -J opc@<IP_RESERVADO> opc@10.42.0.74 'docker ps --format "table {{.Names}}\t{{.Status}}" | grep -E "alertmanager|blackbox|prometheus"'
+ssh -J opc@<IP_RESERVADO> opc@10.42.0.74 'docker exec obs-prometheus wget -qO- http://localhost:9090/api/v1/rules | head -c 300'
+```
+
+No Grafana, abra *Inventarium - Borda e Alertas*: os testes externos devem aparecer como "NO AR" e os painéis do Nginx começam a encher depois de alguns minutos de tráfego. Em *Status → Targets* do Prometheus (porta 9090, só pela VM), os jobs `blackbox-http`, `blackbox-api-health`, `alertmanager` e `loki` devem estar `UP`.
+
+**Testar as regras antes de publicar** (qualquer máquina com Docker; é o mesmo que o CI roda):
+
+```bash
+npm run test:github        # inclui .github/scripts/github/alerting.test.js (promtool, amtool, blackbox e Alloy)
+```
+
+**Silenciar um alerta de propósito** (por exemplo, durante um teste de carga planejado): no Alertmanager, `docker exec obs-alertmanager amtool silence add alertname=NginxPicoDeRequisicoes --duration=1h --comment="teste de carga" --alertmanager.url=http://localhost:9093`.
+
+**Ajustar um limiar:** edite a regra em `prometheus/rules/`, atualize o caso correspondente em `prometheus/tests/alertas.test.yml` (o CI exige um teste por alerta), abra o PR e rode o `deploy-observability.sh`.
+
+**Rollback:** reverta o commit e rode `deploy-observability.sh` e `deploy-alloy.sh app` de novo. Os dados (Prometheus, Loki, Grafana) ficam nos volumes; o volume `alertmanager-data` guarda só os silêncios.
+
+**Limitações conhecidas**
+
+- **O que o WAF bloquear não chega ao Nginx**, então não aparece nos alertas de borda: com o WAF em BLOCK, esses ataques só são vistos no log do WAF (console da OCI, seção 4.15).
+- Os limiares são **estimativas iniciais**: o sistema teve pouco uso e ainda não há uma linha de base. Ajuste com os dados reais.
+- Sem verificador externo à OCI: a queda da VM de observabilidade só é percebida pela falta do heartbeat.
+- O Discord e a saída pela NAT são dependências: se falharem, nada chega; o alerta `AlertmanagerFalhaNoEnvio` aparece no Grafana, não no Discord.
+- A leitura do `access.log` pelo Alloy depende de permissão e de SELinux na VM da aplicação; se o painel do Nginx ficar vazio, veja `sudo docker logs alloy --tail 30`. Os demais alertas não dependem dessa leitura.
+- Os testes do blackbox (a cada 30 s) aparecem no log do Nginx com o User-Agent `inventarium-blackbox`.
+- Os logs de acesso do Nginx no Loki trazem o IP do cliente e o User-Agent (a query string não é gravada). O Loki guarda 7 dias, e o Grafana é protegido por login.
+
 ## 5. Solução de problemas
 
 | Sintoma | Causa provável | O que fazer |
@@ -634,6 +730,8 @@ Cria no Terraform o **Load Balancer** (LB) e o **WAF**, e liga o HTTPS dele. **N
 | Navegador bloqueia chamadas à API (CORS) | `CORS_ALLOWED_ORIGINS` diferente da origem do front | Ajuste na stack do Portainer e redeploy |
 | `install-nginx-config.sh` falha e restaura | Configuração inválida | Veja a mensagem do `nginx -t`; corrija e rode `deploy-nginx.sh` de novo |
 | Backup falha | Dynamic group/policy ausentes ou OCI CLI sem permissão | `journalctl -u inventarium-backup.service`; confira `manage_backup_iam` |
+| Nenhum alerta chega ao Discord | Webhook não gravado ou inválido, ou sem saída pela NAT | `sudo grep -c . /opt/inventarium-observability/secrets/discord-webhook` (deve dar 1), `docker logs obs-alertmanager --tail 30` e `send-test-alert.sh` (seção 4.16) |
+| Painéis do Nginx vazios no Grafana | O Alloy não está lendo o `access.log` | `sudo docker logs alloy --tail 30` e `ls -l /var/log/nginx/access.log` na VM da aplicação (seção 4.16) |
 
 ## 6. Limitações conhecidas
 
