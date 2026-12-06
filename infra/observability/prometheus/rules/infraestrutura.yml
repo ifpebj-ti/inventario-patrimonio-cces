@@ -1,7 +1,9 @@
-# Alertas de infraestrutura (CPU, memoria, disco, VM sem metricas, containers). As metricas chegam do Alloy de
+# Alertas de infraestrutura (CPU, memoria, disco, VM sem metricas e reinicio). As metricas chegam do Alloy de
 # cada VM por remote write; o rotulo "vm" (app ou observability) identifica de qual VM e cada serie.
 # Dois niveis (warning e critical): o critical inibe o warning do mesmo recurso e da mesma VM (alertmanager.yml).
 # Limiares iniciais; ajuste depois de olhar o comportamento real nos dashboards.
+# NAO ha alertas por container: o cAdvisor do Alloy expoe so a raiz do cgroup (id="/") nesta VM, sem o rotulo
+# "name". A queda do backend e coberta por BackendFora e pelos testes externos (borda.yml).
 groups:
   - name: infraestrutura
     rules:
@@ -84,34 +86,3 @@ groups:
         annotations:
           summary: "A VM {{ $labels.vm }} reiniciou"
           description: "O horario de boot da VM {{ $labels.vm }} mudou nos ultimos 10 minutos."
-
-      - alert: ContainerAusente
-        expr: |
-          absent_over_time(container_memory_working_set_bytes{vm="app",name="inventarium-back"}[2m])
-          or absent_over_time(container_memory_working_set_bytes{vm="app",name="inventarium-front"}[2m])
-          or absent_over_time(container_memory_working_set_bytes{vm="app",name="inventarium-postgres"}[2m])
-        for: 1m
-        labels:
-          severity: critical
-          resource: container
-        annotations:
-          summary: "Container {{ $labels.name }} sumiu da VM {{ $labels.vm }}"
-          description: "O container {{ $labels.name }} nao aparece nas metricas ha mais de 2 minutos (parou, foi removido ou o cAdvisor falhou)."
-
-      - alert: ContainerReiniciando
-        expr: max by (vm, name) (changes(container_start_time_seconds{vm="app",name=~"inventarium-.*"}[15m])) >= 2
-        labels:
-          severity: warning
-          resource: container
-        annotations:
-          summary: "Container {{ $labels.name }} reiniciando na VM {{ $labels.vm }}"
-          description: "O container {{ $labels.name }} reiniciou {{ $value | printf \"%.0f\" }} vezes nos ultimos 15 minutos (possivel crash loop)."
-
-      - alert: ContainerSemMemoria
-        expr: max by (vm, name) (increase(container_oom_events_total{name!=""}[5m])) > 0
-        labels:
-          severity: critical
-          resource: container
-        annotations:
-          summary: "Container {{ $labels.name }} morto por falta de memoria"
-          description: "O kernel encerrou processos do container {{ $labels.name }} (OOM) nos ultimos 5 minutos."

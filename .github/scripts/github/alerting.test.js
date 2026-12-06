@@ -84,9 +84,18 @@ test("every alert has at least one unit test", () => {
   const tests = read(promDir, "tests/alertas.test.yml");
   const tested = new Set([...tests.matchAll(/alertname:\s*(\w+)/g)].map((m) => m[1]));
   const names = alertNames();
-  assert.ok(names.length >= 25, `esperados ao menos 25 alertas, achei ${names.length}`);
+  assert.ok(names.length >= 20, `esperados ao menos 20 alertas, achei ${names.length}`);
   for (const name of names) {
     assert.ok(tested.has(name), `o alerta ${name} nao tem teste em tests/alertas.test.yml`);
+  }
+});
+
+test("no alert depends on per-container metrics (the cAdvisor of this VM only exposes the root cgroup)", () => {
+  for (const file of fs.readdirSync(rulesDir).filter((name) => name.endsWith(".yml"))) {
+    const code = lines(read(rulesDir, file))
+      .filter((line) => !line.trimStart().startsWith("#"))
+      .join("\n");
+    assert.doesNotMatch(code, /container_[a-z_]+/, `${file} usa metrica por container`);
   }
 });
 
@@ -222,11 +231,15 @@ test("the bootstrap prepares the webhook secret file before starting the stack",
   assert.match(script, /nao foi configurado/);
 });
 
-test("the bootstrap reloads Prometheus, Alertmanager and blackbox after the stack is up", () => {
+test("the bootstrap restarts Prometheus, Alertmanager and blackbox (never SIGHUP: the copy replaces the inodes)", () => {
   const script = read(vmScripts, "bootstrap-observability.sh");
   const up = script.indexOf("up -d");
-  const reload = script.search(/kill -s SIGHUP prometheus alertmanager blackbox/);
-  assert.ok(up > 0 && reload > up, "o SIGHUP deve vir depois do up -d");
+  const reload = script.search(/ restart prometheus alertmanager blackbox/);
+  assert.ok(up > 0 && reload > up, "o restart deve vir depois do up -d");
+  const code = lines(script)
+    .filter((line) => !line.trimStart().startsWith("#"))
+    .join(" ");
+  assert.doesNotMatch(code, /SIGHUP|kill -s HUP/, "SIGHUP nao refaz o bind mount e carregaria regras vazias");
 });
 
 test("set-discord-webhook.sh validates the format, never echoes the URL and keeps the inode", () => {
