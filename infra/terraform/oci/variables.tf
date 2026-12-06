@@ -280,9 +280,9 @@ variable "lb_bootstrap_certificate_name" {
 }
 
 variable "waf_mode" {
-  description = "Modo do WAF: DETECTION so registra (acao CHECK) e BLOCK bloqueia (403). Comece em DETECTION, revise os logs e so entao passe para BLOCK."
+  description = "Modo do WAF: BLOCK bloqueia (403, e 429 no limite por IP) e DETECTION so registra (acao CHECK). O padrao e BLOCK (ADR 0014); use DETECTION para voltar atras sem destruir nada ou para validar regras novas."
   type        = string
-  default     = "DETECTION"
+  default     = "BLOCK"
 
   validation {
     condition     = contains(["DETECTION", "BLOCK"], var.waf_mode)

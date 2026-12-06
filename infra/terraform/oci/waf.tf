@@ -1,6 +1,6 @@
-# WAF da OCI ligado ao Load Balancer (ADR 0009). Comeca em DETECTION: as regras usam a acao CHECK, que so
-# registra no log e segue o processamento. Depois de alguns dias revisando os logs (falsos positivos), passe
-# waf_mode para BLOCK: as mesmas regras passam a devolver 403 com o CORS do front.
+# WAF da OCI ligado ao Load Balancer (ADR 0009). Em BLOCK (padrao, ADR 0014) as regras devolvem 403 com o CORS
+# do front e o limite por IP devolve 429. Em DETECTION as mesmas regras usam a acao CHECK, que so registra no log
+# e segue o processamento: serve para voltar atras ou validar regras novas (infra/scripts/waf-test.sh).
 #
 # As capacidades de protecao (regras OWASP) vem do catalogo da propria OCI, na versao mais recente, e nao
 # de chaves escritas aqui: o catalogo tem as regras colaborativas (com pesos e limite) e as individuais.

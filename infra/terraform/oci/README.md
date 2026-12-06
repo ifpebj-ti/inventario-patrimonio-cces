@@ -18,7 +18,7 @@ Neste primeiro passo, o Terraform ainda nao cria recursos. Ele apenas configura 
 - `public-ip.tf`: IP publico RESERVADO da VM de aplicacao (sobrevive a recriacao da VM; use-o no DNS).
 - `backup.tf`: bucket privado de backups do Postgres, retencao (lifecycle) e IAM (dynamic group e policies) para a VM enviar dumps com instance principal.
 - `load_balancer.tf`: Load Balancer flexivel de camada 7 (IP publico reservado), backend sets, listener 80 e listener HTTPS (so com `lb_https_enabled`). O certificado nunca passa pelo Terraform: o `push-lb-certificate.sh` da VM o envia ao LB (ADR 0009).
-- `waf.tf`: WAF da OCI ligado ao LB, em modo `DETECTION` (acao CHECK) por padrao, com o log no OCI Logging. As regras OWASP vem do catalogo da OCI.
+- `waf.tf`: WAF da OCI ligado ao LB, em modo `BLOCK` por padrao (ADR 0014; `DETECTION` so registra), com o log no OCI Logging. As regras OWASP vem do catalogo da OCI.
 - `edge_iam.tf`: policy opcional (`manage_edge_iam`) para a VM trocar o certificado do listener do LB com instance principal.
 - `cloud-init-app.yaml.tftpl`: grava os arquivos versionados de `infra/nginx/app-vm` e `infra/scripts/app-vm` na VM e dispara o `bootstrap-vm.sh` (Nginx, Docker, Portainer, timers de backup e de certificado).
 - `cloud-init-observability.yaml.tftpl`: prepara a VM de observabilidade com Nginx e Docker.
