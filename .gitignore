@@ -97,3 +97,7 @@ override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
+
+# Relatorios de teste
+test-reports/
+playwright-report/

@@ -7,6 +7,8 @@ on:
     paths:
       - "infra/**"
       - "docker-compose.production.yml"
+      - "backend/Dockerfile"
+      - "frontend/Dockerfile"
       - ".github/scripts/**"
       - ".github/workflows/infra-ci.yml"
       - ".gitattributes"
@@ -35,7 +37,22 @@ jobs:
         run: npm ci
 
       - name: Run script tests
-        run: npm run test:github
+        run: mkdir -p test-reports && node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-reports/scripts.xml .github/scripts/*/*.test.js
+
+      - name: Summarize script tests
+        if: always()
+        run: |
+          node .github/scripts/tests/summarize.js --title "Testes dos scripts" \
+            --suite "Scripts e configuração=test-reports/scripts.xml" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload script test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: scripts-test-report
+          path: test-reports
+          retention-days: 14
+          if-no-files-found: warn
 
   nginx:
     name: Nginx (nginx -t)
