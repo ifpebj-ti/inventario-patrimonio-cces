@@ -1,0 +1,37 @@
+name: Bug
+description: Algo nao funciona como deveria.
+title: "fix: "
+body:
+  - type: textarea
+    id: descricao
+    attributes:
+      label: O que aconteceu
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: Passos para reproduzir
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: O que era esperado
+    validations:
+      required: true
+  - type: input
+    id: ambiente
+    attributes:
+      label: Ambiente (producao ou local, navegador, versao)
+    validations:
+      required: false
+  - type: textarea
+    id: evidencias
+    attributes:
+      label: Evidencias (prints e logs sem dados sensiveis)
+    validations:
+      required: false
+  - type: markdown
+    attributes:
+      value: "Nao inclua senhas, tokens nem dados pessoais. Vulnerabilidades devem ser relatadas em privado: veja SECURITY.md."

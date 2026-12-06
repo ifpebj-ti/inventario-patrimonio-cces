@@ -6,12 +6,18 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "0 6 * * 1" # segundas, 06:00 UTC
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".zap/**"
+      - "docker-compose.yml"
+      - ".github/workflows/dast.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: dast
+  group: dast-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -19,8 +25,7 @@ jobs:
     name: OWASP ZAP API scan (ephemeral stack)
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Informativo no início: achados vão para o Code Scanning, sem reprovar a execução.
-    continue-on-error: true
+    # Gate: uma regra marcada como FAIL em .zap/rules.tsv reprova a execução (ADR 0012).
     permissions:
       contents: read
       security-events: write
@@ -73,7 +78,7 @@ jobs:
           cp .zap/rules.tsv zap-out/rules.tsv
           chmod -R a+rwx zap-out
           # Rede do host para alcançar localhost:8080. O header Authorization é injetado em toda requisição.
-          # -I: não falha por WARN/FAIL (gate informativo).
+          # -I: avisos (WARN) não reprovam; regras FAIL reprovam.
           docker run --rm --network host -v "${PWD}/zap-out:/zap/wrk:rw" "${ZAP_IMAGE}" \
             zap-api-scan.py -t http://localhost:8080/v3/api-docs -f openapi -I \
             -c rules.tsv -J api.json -r api.html \
@@ -84,7 +89,11 @@ jobs:
         run: node .github/scripts/zap/zap-to-sarif.js zap-out/api.json zap-out/api.sarif .github/workflows/dast.yml
 
       - name: Upload ZAP report to Code Scanning
-        if: always() && hashFiles('zap-out/api.sarif') != ''
+        # PR de fork ou do Dependabot não tem permissão para publicar no Code Scanning.
+        if: >-
+          always() && hashFiles('zap-out/api.sarif') != '' &&
+          (github.event_name != 'pull_request' ||
+          (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
         uses: github/codeql-action/upload-sarif@9418214df1f2c4b8128c770156c409013b07d6b9 # v3
         with:
           sarif_file: zap-out/api.sarif
