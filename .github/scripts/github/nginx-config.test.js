@@ -348,3 +348,7 @@ test("Swagger UI and the OpenAPI contract are restricted to the admin allowlist"
   assert.match(location[1], /include \/etc\/nginx\/inventarium\/generated\/admin-allowlist\.conf;/);
   assert.match(location[1], /proxy_pass http:\/\/127\.0\.0\.1:8080;/);
 });
+
+test("the proxy snippet hides the upstream X-Powered-By header", () => {
+  assert.match(stripComments(read("snippets", "proxy.conf")), /proxy_hide_header\s+X-Powered-By;/);
+});

@@ -246,6 +246,24 @@ Esta lista é honesta de propósito: é o que a equipe sabe que ainda **não** e
 
 ---
 
+## Tratamento dos alertas do Code Scanning
+
+Situação em 08/12/2026 (issue #365). Cada alerta é corrigido ou tem o motivo registrado aqui e na própria aba *Security*. Rever esta tabela quando a premissa de um item mudar.
+
+| Alerta | Tratamento | Motivo |
+| --- | --- | --- |
+| CodeQL `js/incomplete-multi-character-sanitization` (alto) | Corrigido | A remoção de comentários HTML do corpo do PR repete até estabilizar, com teste |
+| CodeQL `java/spring-disabled-csrf-protection` (alto) | Falso positivo | A API não tem sessão e autentica só pelo cabeçalho `Authorization: Bearer` (`SecurityFilter`), que o navegador não envia sozinho; nenhum endpoint autentica por cookie. **Se isso mudar (por exemplo, token em cookie, #213), a proteção CSRF precisa ser ligada** |
+| CodeQL `actions/untrusted-checkout` (alto) | Falso positivo | O contexto privilegiado (`release.yml`, `pull_request_target`) só roda com o PR **já mergeado** e faz checkout da tag criada a partir da `main`. Em PR aberto o mesmo workflow reutilizável é chamado por `security-scans.yml` com o gatilho `pull_request`, sem publicar imagem |
+| Trivy `CVE-2026-118259` (opentelemetry-api) | Corrigido | OpenTelemetry fixado em 1.67.0 no `build.gradle` |
+| Trivy `CVE-2024-47764` (cookie) | Corrigido | `cookie` do `nookies` fixado em 0.7.2 por `overrides` |
+| ZAP `10037` (`X-Powered-By`) | Corrigido | O Nginx esconde o cabeçalho do upstream (vale após `deploy-nginx.sh`) |
+| ZAP `10055` (CSP com `unsafe-inline`, médio) | Aberto, risco aceito por ora | O Next.js exige scripts em linha; a solução é CSP com nonce no frontend (#214). Os demais itens da CSP continuam impostos |
+| ZAP `90004` (COEP ausente) | Risco aceito | `require-corp` bloquearia o iframe do Login com Google e as fontes externas. O isolamento que ele daria não é usado pela aplicação |
+| ZAP `90004` (CORP ausente, scan ativo) | Falso positivo | O scan ativo roda sem o Nginx; em produção a API envia `Cross-Origin-Resource-Policy: same-site` |
+| ZAP `100000` e `90022` (erro 500) | Aberto | Corrigir no backend (#370) |
+| ZAP `10096` (timestamp) e `100001` (content-type) | Falso positivo | Os valores vêm do contrato OpenAPI e as respostas apontadas são da raiz e do Swagger UI, restrito em produção aos IPs de administração |
+
 ## Histórico
 
 | Versão | Data | Descrição |
