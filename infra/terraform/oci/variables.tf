@@ -237,7 +237,7 @@ variable "lb_min_mbps" {
 variable "lb_max_mbps" {
   description = "Banda maxima do Load Balancer flexivel, em Mbps. Acima da faixa minima a banda e cobrada."
   type        = number
-  default     = 10
+  default     = 100
 
   validation {
     condition     = var.lb_max_mbps >= var.lb_min_mbps

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. A implantação é feita em três etapas (PR1, entregue: Nginx e certificado; PR2: Terraform do LB e do WAF em modo de detecção; PR3: cutover do DNS, fechar o acesso direto e passar o WAF para bloqueio). Este ADR é atualizado a cada etapa.
+Accepted. A implantação é feita em três etapas (PR1, entregue: Nginx e certificado; PR2: Terraform do LB e do WAF em modo de detecção; PR3: cutover do DNS, fechar o acesso direto e passar o WAF para bloqueio). Este ADR é atualizado a cada etapa. As três etapas estão entregues: o bloqueio foi decidido no [ADR 0014](./0014-waf-em-modo-bloqueio.md) e o corte do DNS, com o fechamento do acesso direto à VM, foi feito em 08/12/2026 (runbook, seção 4.18), com a banda máxima do LB em 100 Mbps.
 
 ## Contexto
 

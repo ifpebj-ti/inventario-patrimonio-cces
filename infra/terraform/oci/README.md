@@ -58,12 +58,12 @@ As duas subnets usam uma security list base sem regras de entrada. Ela libera ap
 O NSG da aplicacao libera:
 
 - SSH `22` somente para `allowed_ssh_cidrs`.
-- HTTP `80` e HTTPS `443` para `allowed_web_cidrs`. O site e publico e o Let's Encrypt (HTTP-01) valida pela porta 80, entao use `0.0.0.0/0`.
+- HTTP `80` e HTTPS `443` para `allowed_web_cidrs`. Use `0.0.0.0/0` somente na primeira instalacao, sem Load Balancer (o Let's Encrypt valida pela porta 80). Com o LB em producao use `[]`: a validacao passa pelo LB.
 - Saida para internet.
 
 A porta `9443` (Portainer) **nao** e mais exposta: o Portainer escuta so em `127.0.0.1` e a UI e publicada pelo Nginx em `portainer.<dominio>`, restrita aos IPs de `allowed_admin_cidrs` (o Terraform recusa `0.0.0.0/0` nessa variavel).
 
-O NSG do Load Balancer (`lb`, ADR 0009) aceita `80` e `443` da internet e so fala com a VM nas portas `80`, `9080` (HTTP simples vindo do LB, que termina o TLS) e `9081` (health check). O NSG da aplicacao aceita essas tres portas **somente do NSG do LB** (`app_from_lb`), entao, depois que `allowed_web_cidrs` for `[]`, a VM nao e alcancavel sem passar pelo WAF. O LB fica em uma subnet publica propria (`lb_public_subnet_cidr`, `10.42.0.128/27`).
+O NSG do Load Balancer (`lb`, ADR 0009) aceita `80` e `443` da internet e so fala com a VM nas portas `80`, `9080` (HTTP simples vindo do LB, que termina o TLS) e `9081` (health check). O NSG da aplicacao aceita essas tres portas **somente do NSG do LB** (`app_from_lb`), entao, com `allowed_web_cidrs = []` (estado de producao), a VM nao e alcancavel pela web sem passar pelo WAF. O LB fica em uma subnet publica propria (`lb_public_subnet_cidr`, `10.42.0.128/27`).
 
 O NSG de observabilidade nao recebe trafego direto da internet. Ele libera SSH `22` somente a partir da subnet publica da aplicacao, permitindo um acesso futuro via VM da aplicacao como ponto de entrada interno.
 
