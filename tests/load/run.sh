@@ -20,8 +20,11 @@ if command -v cygpath >/dev/null 2>&1; then
   saida="$(cygpath -m "$saida")"
 fi
 
+# Argumentos extras do docker (ex.: --network host no CI), separados por espaco.
+read -ra extras <<<"${K6_DOCKER_ARGS:-}"
+
 # SENHA_GESTOR vai so pelo nome (-e VAR), para o valor nao aparecer na lista de processos.
-MSYS_NO_PATHCONV=1 docker run --rm ${K6_DOCKER_ARGS:-} \
+MSYS_NO_PATHCONV=1 docker run --rm "${extras[@]}" \
   --user "$(id -u):$(id -g)" \
   -v "$dir:/scripts:ro" -v "$saida:/resultados" \
   -e SENHA_GESTOR \
