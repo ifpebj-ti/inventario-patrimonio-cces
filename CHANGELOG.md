@@ -12,6 +12,7 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 ### Fixed
 
+- Segurança (FIN-10): a API deixa de devolver texto de exceção de framework (nome de entidade do Hibernate no `400` do item avulso, mensagem do Spring Data no `500` de paginação) e de responder `500` com corpo vazio. Todo erro sai em RFC 7807 (`application/problem+json`); o erro inesperado vira `500` genérico com `occurrenceId`, o mesmo código do log, que passa a trazer só um resumo (classe, causa raiz, SQLSTATE, rota), sem SQL, constraint nem mensagem do banco. `GET /inventory/inventory-items` valida `page >= 0` e `1 <= pageSize <= 5000` (`400`). O modal de novo inventário mostra o `detail` e o código de ocorrência.
 - README: o selo de cobertura mostrava "custom badge: domain is blocked", porque o shields.io bloqueia `github.com` em selos `endpoint`. Os JSON passam a ficar na branch `badges`, gravada pelo job `publish-badges` do `release.yml`, e o selo lê `raw.githubusercontent.com`.
 
 ### Changed

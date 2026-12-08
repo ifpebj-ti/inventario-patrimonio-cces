@@ -1,5 +1,6 @@
 package clp.inventory.controller;
 
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.dto.RoleDto;
 import clp.inventory.dto.RoleRequest;
 import clp.inventory.service.RoleService;
@@ -82,7 +83,7 @@ public class RoleController {
     try {
       return ResponseEntity.status(HttpStatus.CREATED)
           .body(roleService.createRole(body, actingUserId(request)));
-    } catch (IllegalArgumentException error) {
+    } catch (InvalidInputException error) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, error.getMessage());
     }
   }
@@ -103,7 +104,7 @@ public class RoleController {
       return ResponseEntity.ok(roleService.updateRole(id, body, actingUserId(request)));
     } catch (NoSuchElementException error) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, error.getMessage());
-    } catch (IllegalArgumentException error) {
+    } catch (InvalidInputException error) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, error.getMessage());
     }
   }

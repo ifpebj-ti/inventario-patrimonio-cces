@@ -1,5 +1,6 @@
 package clp.inventory.service;
 
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.dto.ItemDto;
 import clp.inventory.dto.ObservationDto;
 import clp.inventory.model.Inventory;
@@ -119,7 +120,16 @@ public class ItemService {
     return item.inventory();
   }
 
+  /** Teto de itens por página; o front pede 2000 de uma vez para montar a tabela. */
+  public static final int MAX_PAGE_SIZE = 5000;
+
   public Page<Item> listInventoryItems(long inventoryId, int page, int size) {
+    if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+      throw new InvalidInputException(
+          "page deve ser maior ou igual a 0 e pageSize deve estar entre 1 e "
+              + MAX_PAGE_SIZE
+              + ".");
+    }
     Pageable pageable = PageRequest.of(page, size, Sort.by("code"));
     return itemRepository.findByInventory_Id(inventoryId, pageable);
   }
@@ -366,7 +376,7 @@ public class ItemService {
     long priceParseLong;
     try {
       priceParseLong = Money.parseToCentavos(updatedItem.price());
-    } catch (IllegalArgumentException e) {
+    } catch (InvalidInputException e) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 
