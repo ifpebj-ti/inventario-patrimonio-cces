@@ -11,7 +11,7 @@ fail() { printf 'FALHOU: %s\n' "$*" >&2; exit 1; }
 ok() { printf 'ok - %s\n' "$*"; }
 
 dnf -y module enable nginx:1.24 >/dev/null 2>&1 || true
-dnf -y install nginx openssl tar jq >/dev/null 2>&1
+dnf -y install nginx openssl tar jq procps-ng >/dev/null 2>&1
 nginx -v 2>&1
 
 mkdir -p /etc/inventarium /var/www/certbot
@@ -103,6 +103,29 @@ if "$install_script" /tmp/nginx-src2 >/dev/null 2>&1; then fail "OBSERVABILITY_I
 write_env "203.0.113.10/32" "10.42.0.74" "10.42.0.128/27; return 200"
 if "$install_script" /tmp/nginx-src2 >/dev/null 2>&1; then fail "LB_CIDR malicioso foi aceito"; fi
 ok "CIDR, IP e LB_CIDR invalidos sao rejeitados"
+
+# 4b) Reload recusado com o Nginx rodando: o "nginx -t" passa, mas o processo mantem a configuracao
+# antiga (ex.: mudar a chave de uma zona limit_req). O instalador precisa perceber e desfazer.
+write_env "203.0.113.10/32" "10.42.0.74"
+"$install_script" /tmp/nginx-src2 >/dev/null 2>&1 || fail "install antes do teste de reload falhou"
+nginx || fail "nginx nao subiu no container"
+cat > /usr/local/bin/systemctl <<'STUB'
+#!/bin/sh
+case "$1" in is-active) [ "$3" = nginx ] ;; reload) nginx -s reload ;; *) echo "[systemctl-stub] $*" ;; esac
+STUB
+"$install_script" /tmp/nginx-src2 >/dev/null 2>&1 || fail "reload valido deveria passar"
+ok "reload aceito: instalacao concluida"
+hardening=/etc/nginx/conf.d/00-hardening.conf
+before="$(md5sum < "$hardening")"
+# Os $ sao variaveis do Nginx e vao literais.
+# shellcheck disable=SC2016
+sed -i 's/limit_req_zone \$binary_remote_addr zone=webhook/limit_req_zone $server_name zone=webhook/' /tmp/nginx-src2/conf.d/00-hardening.conf
+grep -q 'server_name zone=webhook' /tmp/nginx-src2/conf.d/00-hardening.conf || fail "o teste nao alterou a chave da zona"
+if out="$("$install_script" /tmp/nginx-src2 2>&1)"; then fail "reload recusado foi tratado como sucesso"; fi
+echo "$out" | grep -q 'recusou o reload' || fail "mensagem inesperada: $out"
+[ "$before" = "$(md5sum < "$hardening")" ] || fail "reload recusado nao restaurou a configuracao anterior"
+nginx -s stop
+ok "reload recusado: falha, restaura a configuracao e avisa"
 
 # 5) bootstrap-portainer-stack.sh --dry-run
 portainer=/src/scripts/app-vm/bootstrap-portainer-stack.sh
