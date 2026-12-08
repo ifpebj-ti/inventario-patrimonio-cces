@@ -80,4 +80,22 @@ class ApiExceptionHandlerTest {
     assertThat(first.getProperties().get("occurrenceId"))
         .isNotEqualTo(second.getProperties().get("occurrenceId"));
   }
+
+  @Test
+  void concurrencyFailuresBecomeAConflictNeverAnInternalError() {
+    var failures =
+        new org.springframework.dao.ConcurrencyFailureException[] {
+          new org.springframework.orm.ObjectOptimisticLockingFailureException(
+              "Row was updated or deleted by another transaction", new RuntimeException("stale")),
+          new org.springframework.dao.CannotAcquireLockException("deadlock detected"),
+          new org.springframework.dao.PessimisticLockingFailureException("lock timeout")
+        };
+
+    for (var failure : failures) {
+      var problem = handler.handleConcurrencyFailure(failure);
+
+      assertThat(problem.getStatus()).isEqualTo(409);
+      assertThat(problem.getDetail()).doesNotContain("Row was updated").doesNotContain("deadlock");
+    }
+  }
 }

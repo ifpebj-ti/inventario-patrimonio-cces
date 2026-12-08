@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -71,6 +72,20 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             "O registro possui dependências (por exemplo, histórico de validação) e não pode ser"
                 + " excluído.");
     problem.setTitle("Conflito com dados relacionados");
+    return problem;
+  }
+
+  /**
+   * Duas requisições disputaram o mesmo dado (versão desatualizada, linha já apagada por outra,
+   * deadlock): é conflito com o estado atual, a pessoa tenta de novo, e não erro interno.
+   */
+  @ExceptionHandler(ConcurrencyFailureException.class)
+  public ProblemDetail handleConcurrencyFailure(ConcurrencyFailureException e) {
+    ProblemDetail problem =
+        ProblemDetail.forStatusAndDetail(
+            HttpStatus.CONFLICT,
+            "Outra operação alterou estes dados ao mesmo tempo. Recarregue e tente de novo.");
+    problem.setTitle("Conflito com outra operação");
     return problem;
   }
 

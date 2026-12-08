@@ -24,7 +24,9 @@ public class CorsConfig {
     var configuration = new CorsConfiguration();
     configuration.setAllowedOrigins(sanitize(allowedOrigins));
     configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-    configuration.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
+    // If-Match: versão das observações do item no PATCH /item/{id}/notes.
+    configuration.setAllowedHeaders(
+        List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, HttpHeaders.IF_MATCH));
     // Retry-After: tempo de bloqueio do login. Content-Disposition: nome do arquivo exportado.
     configuration.setExposedHeaders(
         List.of(HttpHeaders.RETRY_AFTER, HttpHeaders.CONTENT_DISPOSITION));

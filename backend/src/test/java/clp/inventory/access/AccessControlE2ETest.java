@@ -151,6 +151,21 @@ class AccessControlE2ETest {
     return http.exchange(url, method, new HttpEntity<>(body, headers(user)), type);
   }
 
+  /** PATCH /notes com o If-Match da versão atual das observações (lida antes, como o front faz). */
+  private HttpStatus patchNotes(User user, String itemUrl, Object notes) {
+    var item = call(user, HttpMethod.GET, itemUrl, null, Map.class);
+    var headers = headers(user);
+    headers.set(HttpHeaders.IF_MATCH, "\"" + item.getBody().get("notesVersion") + "\"");
+    return HttpStatus.valueOf(
+        http.exchange(
+                itemUrl + "/notes",
+                HttpMethod.PATCH,
+                new HttpEntity<>(notes, headers),
+                String.class)
+            .getStatusCode()
+            .value());
+  }
+
   private HttpStatus status(User user, HttpMethod method, String url, Object body) {
     return HttpStatus.valueOf(call(user, method, url, body, String.class).getStatusCode().value());
   }
@@ -367,8 +382,7 @@ class AccessControlE2ETest {
           .isEqualTo(HttpStatus.FORBIDDEN);
     }
     assertThat(items.findById(s.itemA.id()).orElseThrow().isValid()).isFalse();
-    assertThat(status(s.operatorA, HttpMethod.PATCH, url + "/notes", notes))
-        .isEqualTo(HttpStatus.OK);
+    assertThat(patchNotes(s.operatorA, url, notes)).isEqualTo(HttpStatus.OK);
   }
 
   @Test

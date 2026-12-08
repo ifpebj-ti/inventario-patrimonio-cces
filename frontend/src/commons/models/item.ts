@@ -29,5 +29,8 @@ export interface Item {
   // Ausente em servidores antigos: nesse caso vale isValid (validado ou pendente).
   validationStatus?: ValidationStatus
   observations?: Observation[]
+  // Versão das observações: sobe a cada mudança nelas e vai no If-Match ao salvá-las (o servidor
+  // recusa com 409 se outra pessoa alterou no meio). Ausente em servidores antigos.
+  notesVersion?: number
   validatedAt?: string
 }

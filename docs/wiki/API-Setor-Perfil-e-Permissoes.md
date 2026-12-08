@@ -259,7 +259,7 @@ encontrada é só registro: **não altera** a sala cadastrada.
 - **Item validado só aceita observações.** `PUT /item/{id}` que muda código, descrição, responsável, valor ou sala responde
   `409` quando o inventário está finalizado **ou** o item está validado (vale também para administrador), e `403` para quem
   não gerencia o inventário. Um `PUT` que não muda nenhum desses dados segue `200`. Observações (`PATCH /item/{id}/notes`)
-  continuam livres. Cada edição grava uma linha `UPDATE_ITEM` em `im_inventory_audit` (ator, setor do autor, inventário,
+  continuam livres, mas com a regra de versão abaixo. Cada edição grava uma linha `UPDATE_ITEM` em `im_inventory_audit` (ator, setor do autor, inventário,
   `id_item` e o antes e depois dos campos que mudaram); a trilha de edição não fica em `im_item_audit` para não prender o
   item por chave estrangeira na exclusão.
 - **Desvalidar é ato de gestão.** `PATCH /item/{id}/validate` com `{ "isValid": false }` (ou `PUT /item/{id}` com
@@ -491,6 +491,17 @@ Todo erro da API tem `Content-Type: application/problem+json` e os campos `statu
 
 O cliente deve decidir pelo status e mostrar `detail`; mostrar o `occurrenceId` no `500` ajuda o suporte. As respostas `401` do filtro de autenticação continuam em `{"error": "..."}`.
 
+## Observações do item e versão (`PATCH /item/{id}/notes`)
+
+O `PATCH` **substitui** a lista de observações do item. Para duas pessoas não se sobrescreverem sem saber, a lista tem versão:
+
+1. O item (`GET /item/{id}`, listagens e respostas de escrita) traz `notesVersion`. Ela sobe a cada mudança nas observações (o `PATCH` e a marcação como não localizado) e **não** sobe ao editar os dados do item nem ao validar.
+2. O `PATCH` manda essa versão no cabeçalho `If-Match` (`"3"`, `3` ou `W/"3"`).
+3. O servidor trava o item, compara com a versão vigente e: igual → grava, sobe a versão e devolve o item (com `ETag`); diferente → `409` e nada é gravado; ausente → `428`; malformado → `400`.
+4. Quem recebe `409` recarrega o item (que já traz as observações e a versão atuais), confere e envia de novo. A tela do item e a gaveta do item fazem isso.
+
+Validação da lista: cada elemento precisa de `content`; em branco é ignorado; até 1000 caracteres por observação e 50 por item (`400` caso contrário). Qualquer falha de concorrência que escape (versão, linha apagada por outra transação, deadlock) responde `409`.
+
 ## O que ainda não existe (não contar com isso)
 
 - Histórico de quem alterou cargos e permissões, e permissões mais finas que as duas atuais.
@@ -520,3 +531,4 @@ O cliente deve decidir pelo status e mostrar `detail`; mostrar o `occurrenceId` 
 | 2.6 | 2026-11-21 | **Contrato:** sessão revogável (FIN-08). O JWT passa de 24 h para 8 h e leva `jti` e `ver` (token sem eles é `401`); entra `POST /auth/logout` (`204`, encerra só a sessão do token; token encerrado dá `401` "Sessão encerrada"); desativar a conta e trocar/desligar a senha da conta de sistema encerram todas as sessões. Migration `15.0.xml` (`im_user.token_version` e `im_revoked_token`). |
 | 2.7 | 2026-11-21 | **Contrato:** item com histórico de validação (qualquer linha em `im_item_audit`) não é mais excluído (FIN-09): `delete-item` e `DELETE /inventory/{id}` dão `409` legível em vez de `500`; `DELETE /inventory/clear-items` remove só os itens sem histórico e responde `200` com `{ removed, kept, message }` (antes `204`); `POST /inventory/add-items` só recusa (`409`) enquanto houver item sem histórico e rejeita a linha que repete o código de um item que ficou (`400`, "Código já consta no inventário"); `POST /inventory/validate-sheet` com `inventoryId` aplica as mesmas regras. Erros do MVC e `ResponseStatusException` passam a sair como RFC 7807 (`application/problem+json`, motivo em `detail`). |
 | 2.8 | 2026-12-08 | **Contrato:** formato de erro único (FIN-10). Todo erro sai em RFC 7807 (`application/problem+json`, motivo em `detail`); erro inesperado é `500` com mensagem genérica e `occurrenceId`; texto de exceção de framework nunca é devolvido; um `IllegalArgumentException` que não é validação nossa vira `400` genérico. `GET /inventory/inventory-items` valida `page >= 0` e `1 <= pageSize <= 5000` (`400`). O corpo dos erros de `new-inventory`, `PUT /inventory/{id}`, `add-single-item`, `inventory-items`, `user-inventories` e dos PDFs deixa de ser texto puro ou vazio e passa a ser `problem+json`. |
+| 2.9 | 2026-12-09 | **Contrato:** observações do item com versão (FIN-13). `PATCH /item/{id}/notes` passa a exigir o cabeçalho `If-Match` com a `notesVersion` que o cliente viu (com ou sem aspas): ausente dá `428`, malformado `400`, versão desatualizada `409` (nada é gravado). `ItemDto` ganha `notesVersion` (sobe a cada mudança nas observações, inclusive ao marcar como não localizado; não sobe ao editar os dados do item) e a resposta do `PATCH` traz o `ETag`. A lista é validada: observação sem `content` ou com mais de 1000 caracteres, ou mais de 50 observações, dá `400`; conteúdo em branco continua ignorado. Falha de concorrência em qualquer endpoint dá `409` (não `500`). O CORS libera `If-Match`. Migration `16.0.xml` (`im_item.notes_version`). |

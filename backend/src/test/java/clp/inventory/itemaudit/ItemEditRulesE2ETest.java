@@ -176,6 +176,21 @@ class ItemEditRulesE2ETest {
     return http.exchange(url, method, new HttpEntity<>(body, headers(user)), type);
   }
 
+  /** PATCH /notes com o If-Match da versão atual das observações (lida antes, como o front faz). */
+  private HttpStatus patchNotes(User user, String itemUrl, Object notes) {
+    var item = call(user, HttpMethod.GET, itemUrl, null, Map.class);
+    var headers = headers(user);
+    headers.set(HttpHeaders.IF_MATCH, "\"" + item.getBody().get("notesVersion") + "\"");
+    return HttpStatus.valueOf(
+        http.exchange(
+                itemUrl + "/notes",
+                HttpMethod.PATCH,
+                new HttpEntity<>(notes, headers),
+                String.class)
+            .getStatusCode()
+            .value());
+  }
+
   private HttpStatus status(User user, HttpMethod method, String url, Object body) {
     return HttpStatus.valueOf(call(user, method, url, body, String.class).getStatusCode().value());
   }
@@ -332,11 +347,9 @@ class ItemEditRulesE2ETest {
     List<Map<String, String>> notes = List.of(Map.of("content", "Conferido com etiqueta"));
     s.validateAs(s.operator);
 
-    assertThat(status(s.operator, HttpMethod.PATCH, s.itemUrl() + "/notes", notes))
-        .isEqualTo(HttpStatus.OK);
+    assertThat(patchNotes(s.operator, s.itemUrl(), notes)).isEqualTo(HttpStatus.OK);
     s.finalizeInventory();
-    assertThat(status(s.manager, HttpMethod.PATCH, s.itemUrl() + "/notes", notes))
-        .isEqualTo(HttpStatus.OK);
+    assertThat(patchNotes(s.manager, s.itemUrl(), notes)).isEqualTo(HttpStatus.OK);
 
     var item = call(s.manager, HttpMethod.GET, s.itemUrl(), null, Map.class);
     assertThat((List<?>) item.getBody().get("observations")).hasSize(1);
@@ -345,14 +358,12 @@ class ItemEditRulesE2ETest {
   @Test
   void savingNotesReplacesThePreviousOnesInsteadOfAppending() {
     Scenario s = new Scenario();
-    String url = s.itemUrl() + "/notes";
-    status(
+    patchNotes(
         s.operator,
-        HttpMethod.PATCH,
-        url,
+        s.itemUrl(),
         List.of(Map.of("content", "primeira"), Map.of("content", "segunda")));
 
-    assertThat(status(s.operator, HttpMethod.PATCH, url, List.of(Map.of("content", "terceira"))))
+    assertThat(patchNotes(s.operator, s.itemUrl(), List.of(Map.of("content", "terceira"))))
         .isEqualTo(HttpStatus.OK);
 
     var item = call(s.manager, HttpMethod.GET, s.itemUrl(), null, Map.class);
@@ -360,7 +371,7 @@ class ItemEditRulesE2ETest {
     assertThat(observations).hasSize(1);
     assertThat(observations.get(0).toString()).contains("terceira");
 
-    assertThat(status(s.operator, HttpMethod.PATCH, url, List.of())).isEqualTo(HttpStatus.OK);
+    assertThat(patchNotes(s.operator, s.itemUrl(), List.of())).isEqualTo(HttpStatus.OK);
     var cleared = call(s.manager, HttpMethod.GET, s.itemUrl(), null, Map.class);
     assertThat((List<?>) cleared.getBody().get("observations")).isEmpty();
   }

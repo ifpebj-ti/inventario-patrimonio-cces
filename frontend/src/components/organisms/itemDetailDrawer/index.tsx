@@ -31,6 +31,9 @@ import {
   SearchX,
 } from 'lucide-react'
 import {
+  NOTES_CONFLICT_MESSAGE,
+  NotesConflictError,
+  sameNotes,
   updateItemRequest,
   updateItemNotesRequest,
   updateItemErrorMessage,
@@ -145,13 +148,29 @@ export const ItemDetailDrawer: React.FC<ItemDetailDrawerProps> = ({
       }
       const updatedItem = await updateItemRequest(payload)
 
-      // 2. Atualiza observações se houver alterações
-      const finalItem = await updateItemNotesRequest(
-        updatedItem.id,
-        newNoteText.trim()
-          ? [...observations, { id: null, content: newNoteText.trim() }]
-          : observations,
-      )
+      // 2. Atualiza observações só se mudaram: sem mudança não há o que gravar nem conflitar.
+      const notesToSave = newNoteText.trim()
+        ? [...observations, { id: null, content: newNoteText.trim() }]
+        : observations
+      let finalItem = updatedItem
+      if (!sameNotes(notesToSave, item?.observations ?? [])) {
+        try {
+          // A versão é a que a gaveta carregou, não a de agora: é ela que prova o que o usuário viu.
+          finalItem = await updateItemNotesRequest(
+            updatedItem.id,
+            notesToSave,
+            item?.notesVersion,
+          )
+        } catch (notesError) {
+          if (notesError instanceof NotesConflictError) {
+            // Os dados do item já foram gravados; a gaveta passa a mostrar as observações atuais.
+            onItemUpdated(updatedItem)
+            toast.error(NOTES_CONFLICT_MESSAGE)
+            return
+          }
+          throw notesError
+        }
+      }
 
       // Garante que o status isValid modificado pelo usuário seja mantido
       const itemToEmit: Item = {
