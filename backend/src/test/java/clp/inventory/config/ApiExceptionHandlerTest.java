@@ -85,7 +85,7 @@ class ApiExceptionHandlerTest {
   @Test
   void concurrencyFailuresBecomeAConflictNeverAnInternalError() {
     var failures =
-        ConcurrencyFailureException[] {
+        new ConcurrencyFailureException[] {
           new org.springframework.orm.ObjectOptimisticLockingFailureException(
               "Row was updated or deleted by another transaction", new RuntimeException("stale")),
           new org.springframework.dao.CannotAcquireLockException("deadlock detected"),
