@@ -8,9 +8,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
- * Trilha dos atos sobre o inventario como um todo (exportar e enviar a planilha por e-mail, reabrir
- * o inventario) e da edicao dos dados de um item, que fica aqui e nao na trilha de validacao para
- * nao prender o item por chave estrangeira.
+ * Trilha dos atos sobre o inventario (exportar e enviar a planilha por e-mail, criar, editar,
+ * excluir, finalizar e reabrir) e sobre os itens dele (incluir, remover, limpar, importar e editar
+ * os dados), que ficam aqui e nao na trilha de validacao para nao prender o item nem o inventario
+ * por chave estrangeira.
  */
 @Service
 public class InventoryAuditService {
@@ -19,6 +20,14 @@ public class InventoryAuditService {
   public static final String ACTION_SEND_SHEET_EMAIL = "SEND_SHEET_EMAIL";
   public static final String ACTION_REOPEN_INVENTORY = "REOPEN_INVENTORY";
   public static final String ACTION_UPDATE_ITEM = "UPDATE_ITEM";
+  public static final String ACTION_CREATE_INVENTORY = "CREATE_INVENTORY";
+  public static final String ACTION_UPDATE_INVENTORY = "UPDATE_INVENTORY";
+  public static final String ACTION_DELETE_INVENTORY = "DELETE_INVENTORY";
+  public static final String ACTION_FINALIZE_INVENTORY = "FINALIZE_INVENTORY";
+  public static final String ACTION_IMPORT_ITEMS = "IMPORT_ITEMS";
+  public static final String ACTION_ADD_ITEM = "ADD_ITEM";
+  public static final String ACTION_REMOVE_ITEM = "REMOVE_ITEM";
+  public static final String ACTION_CLEAR_ITEMS = "CLEAR_ITEMS";
 
   public static final String STATUS_SUCCESS = "SUCCESS";
   public static final String STATUS_FAILED = "FAILED";

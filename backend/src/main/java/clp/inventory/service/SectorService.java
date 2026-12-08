@@ -8,6 +8,7 @@ import clp.inventory.repository.ItemAuditRepository;
 import clp.inventory.repository.RoomRepository;
 import clp.inventory.repository.SectorAllocationRepository;
 import clp.inventory.repository.SectorRepository;
+import clp.inventory.utils.AuditChanges;
 import java.util.List;
 import java.util.NoSuchElementException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -25,6 +26,7 @@ public class SectorService {
   private final ItemAuditRepository itemAuditRepository;
   private final RoomRepository roomRepository;
   private final AuthorizationService authorizationService;
+  private final AdminAuditService adminAuditService;
 
   public SectorService(
       SectorRepository sectorRepository,
@@ -32,13 +34,15 @@ public class SectorService {
       InventoryRepository inventoryRepository,
       ItemAuditRepository itemAuditRepository,
       RoomRepository roomRepository,
-      AuthorizationService authorizationService) {
+      AuthorizationService authorizationService,
+      AdminAuditService adminAuditService) {
     this.sectorRepository = sectorRepository;
     this.sectorAllocationRepository = sectorAllocationRepository;
     this.inventoryRepository = inventoryRepository;
     this.itemAuditRepository = itemAuditRepository;
     this.roomRepository = roomRepository;
     this.authorizationService = authorizationService;
+    this.adminAuditService = adminAuditService;
   }
 
   @Transactional
@@ -49,12 +53,24 @@ public class SectorService {
     if (sectorRepository.existsByName(name)) {
       throw duplicateName(name);
     }
+    Sector created;
     try {
       // saveAndFlush: a violação da constraint por uma corrida aparece aqui e vira 400.
-      return sectorRepository.saveAndFlush(new Sector(name, dto.code()));
+      created = sectorRepository.saveAndFlush(new Sector(name, dto.code()));
     } catch (DataIntegrityViolationException e) {
       throw duplicateName(name);
     }
+    adminAuditService.record(
+        actingUserId,
+        created.id(),
+        AdminAuditService.ACTION_CREATE_SECTOR,
+        AdminAuditService.TARGET_SECTOR,
+        created.id(),
+        new AuditChanges()
+            .text("name", null, created.name())
+            .text("code", null, created.code())
+            .build());
+    return created;
   }
 
   @Transactional
@@ -66,29 +82,57 @@ public class SectorService {
     if (sectorRepository.existsByNameAndIdNot(name, id)) {
       throw duplicateName(name);
     }
+    String oldName = sector.name();
+    String oldCode = sector.code();
     sector.setName(name);
     sector.setCode(dto.code());
+    Sector updated;
     try {
-      return sectorRepository.saveAndFlush(sector);
+      updated = sectorRepository.saveAndFlush(sector);
     } catch (DataIntegrityViolationException e) {
       throw duplicateName(name);
     }
+    String changes =
+        new AuditChanges()
+            .text("name", oldName, updated.name())
+            .text("code", oldCode, updated.code())
+            .build();
+    if (changes != null) {
+      adminAuditService.record(
+          actingUserId,
+          id,
+          AdminAuditService.ACTION_UPDATE_SECTOR,
+          AdminAuditService.TARGET_SECTOR,
+          id,
+          changes);
+    }
+    return updated;
   }
 
   @Transactional
   public Sector activateSector(long id, long actingUserId) {
     authorizationService.requireAdmin(actingUserId);
     Sector sector = findSectorByIdInternal(id);
+    boolean changed = !sector.active();
     sector.setActive(true);
-    return sectorRepository.save(sector);
+    Sector saved = sectorRepository.save(sector);
+    if (changed) {
+      recordSectorAct(actingUserId, id, AdminAuditService.ACTION_ACTIVATE_SECTOR);
+    }
+    return saved;
   }
 
   @Transactional
   public Sector deactivateSector(long id, long actingUserId) {
     authorizationService.requireAdmin(actingUserId);
     Sector sector = findSectorByIdInternal(id);
+    boolean changed = sector.active();
     sector.setActive(false);
-    return sectorRepository.save(sector);
+    Sector saved = sectorRepository.save(sector);
+    if (changed) {
+      recordSectorAct(actingUserId, id, AdminAuditService.ACTION_DEACTIVATE_SECTOR);
+    }
+    return saved;
   }
 
   /**
@@ -107,6 +151,21 @@ public class SectorService {
     // Setor excluível não tem inventário nem auditoria, então as salas dele não têm itens ligados.
     roomRepository.deleteBySector_Id(sector.id());
     sectorRepository.delete(sector);
+    adminAuditService.record(
+        actingUserId,
+        id,
+        AdminAuditService.ACTION_DELETE_SECTOR,
+        AdminAuditService.TARGET_SECTOR,
+        id,
+        new AuditChanges()
+            .text("name", sector.name(), null)
+            .text("code", sector.code(), null)
+            .build());
+  }
+
+  private void recordSectorAct(long actingUserId, long sectorId, String action) {
+    adminAuditService.record(
+        actingUserId, sectorId, action, AdminAuditService.TARGET_SECTOR, sectorId, null);
   }
 
   public boolean isDeletable(long sectorId) {

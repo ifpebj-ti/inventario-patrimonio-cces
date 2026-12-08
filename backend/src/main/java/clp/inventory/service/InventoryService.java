@@ -13,6 +13,7 @@ import clp.inventory.model.User;
 import clp.inventory.repository.InventoryRepository;
 import clp.inventory.repository.ItemRepository;
 import clp.inventory.repository.SectorRepository;
+import clp.inventory.utils.AuditChanges;
 import clp.inventory.utils.ItemCodes;
 import clp.inventory.utils.RoomNames;
 import clp.inventory.utils.SpreadsheetCells;
@@ -79,7 +80,14 @@ public class InventoryService {
     }
     requireAllItemsChecked(inventory);
     inventory.finish(LocalDateTime.now());
-    return inventoryRepository.save(inventory);
+    Inventory saved = inventoryRepository.save(inventory);
+    recordAct(
+        userId,
+        inventory,
+        InventoryAuditService.ACTION_FINALIZE_INVENTORY,
+        null,
+        "itens: " + itemRepository.countByInventory_Id(inventory.id()));
+    return saved;
   }
 
   /**
@@ -130,18 +138,32 @@ public class InventoryService {
     inventory.reopen();
     Inventory saved = inventoryRepository.save(inventory);
 
-    Long sectorId = inventory.sector() == null ? null : inventory.sector().id();
-    Long actorSectorId =
-        sectorId != null && authorizationService.isAllocatedTo(userId, sectorId) ? sectorId : null;
-    inventoryAuditService.record(
-        userService.findUserById(userId),
-        actorSectorId,
-        inventory.id(),
+    recordAct(
+        userId,
+        inventory,
         InventoryAuditService.ACTION_REOPEN_INVENTORY,
         null,
-        InventoryAuditService.STATUS_SUCCESS,
         completedAt == null ? null : "Finalizado em " + completedAt);
     return saved;
+  }
+
+  /**
+   * Grava na trilha de auditoria um ato do usuário sobre o inventário (e, se houver, sobre um
+   * item). O setor do autor é o do inventário quando ele está alocado; o administrador fica sem
+   * setor e é identificado pelo papel gravado na linha.
+   */
+  private void recordAct(
+      long userId, Inventory inventory, String action, Long itemId, String details) {
+    Long sectorId = inventory.sector() == null ? null : inventory.sector().id();
+    inventoryAuditService.record(
+        userService.findUserById(userId),
+        authorizationService.actorSectorId(userId, sectorId),
+        inventory.id(),
+        itemId,
+        action,
+        null,
+        InventoryAuditService.STATUS_SUCCESS,
+        details);
   }
 
   public boolean canFinalize(Inventory inventory, long userId) {
@@ -186,11 +208,24 @@ public class InventoryService {
 
     // saveAndFlush: o INSERT sai aqui, dentro do método, e não só no commit. Se outra requisição
     // criou o mesmo nome entre a conferência e a gravação, o índice único recusa e vira 400.
+    Inventory created;
     try {
-      return inventoryRepository.saveAndFlush(inventory);
+      created = inventoryRepository.saveAndFlush(inventory);
     } catch (DataIntegrityViolationException e) {
       throw duplicateName(inventoryDto.name());
     }
+    recordAct(
+        userId,
+        created,
+        InventoryAuditService.ACTION_CREATE_INVENTORY,
+        null,
+        new AuditChanges()
+            .text("name", null, created.name())
+            .text("description", null, created.description())
+            .plain("sectorId", "null", String.valueOf(sector.id()))
+            .plain("plannedEndDate", "null", String.valueOf(plannedEndDate))
+            .build());
+    return created;
   }
 
   @Transactional
@@ -208,6 +243,13 @@ public class InventoryService {
           HttpStatus.CONFLICT,
           "O inventário possui itens com histórico de validação e não pode ser excluído.");
     }
+    // O ato é gravado antes de excluir: o histórico não tem chave estrangeira para o inventário.
+    recordAct(
+        userId,
+        inventory,
+        InventoryAuditService.ACTION_DELETE_INVENTORY,
+        null,
+        new AuditChanges().text("name", inventory.name(), null).build());
     inventoryRepository.deleteById(inventoryId);
   }
 
@@ -222,6 +264,10 @@ public class InventoryService {
       throw new ResponseStatusException(
           HttpStatus.FORBIDDEN, "Sem permissão para editar este inventário.");
     }
+    String oldName = inventory.name();
+    String oldDescription = inventory.description();
+    LocalDate oldPlannedEndDate = inventory.plannedEndDate();
+    Long oldSectorId = inventory.sector() == null ? null : inventory.sector().id();
     LocalDate plannedEndDate = parsePlannedEndDate(inventoryDto.plannedEndDate());
     LocalDate createdAt =
         inventory.createdAt() != null ? inventory.createdAt().toLocalDate() : LocalDate.now();
@@ -244,11 +290,27 @@ public class InventoryService {
     inventory.setName(inventoryDto.name());
     inventory.setDescription(inventoryDto.description());
     inventory.setPlannedEndDate(plannedEndDate);
+    Inventory updated;
     try {
-      return inventoryRepository.saveAndFlush(inventory);
+      updated = inventoryRepository.saveAndFlush(inventory);
     } catch (DataIntegrityViolationException e) {
       throw duplicateName(inventoryDto.name());
     }
+    String changes =
+        new AuditChanges()
+            .text("name", oldName, updated.name())
+            .text("description", oldDescription, updated.description())
+            .plain(
+                "plannedEndDate", String.valueOf(oldPlannedEndDate), String.valueOf(plannedEndDate))
+            .plain(
+                "sectorId",
+                String.valueOf(oldSectorId),
+                String.valueOf(updated.sector() == null ? null : updated.sector().id()))
+            .build();
+    if (changes != null) {
+      recordAct(userId, updated, InventoryAuditService.ACTION_UPDATE_INVENTORY, null, changes);
+    }
+    return updated;
   }
 
   /** Leitura de um inventário (e dos seus itens): admin ou alocado ao setor. */
@@ -360,7 +422,14 @@ public class InventoryService {
           HttpStatus.CONFLICT,
           "Os itens do inventário mudaram durante a importação; nada foi importado. Tente de novo.");
     }
-    return new ImportResult(items.size(), countRoomsOf(inventory) - roomsBefore);
+    long createdRooms = countRoomsOf(inventory) - roomsBefore;
+    recordAct(
+        userId,
+        inventory,
+        InventoryAuditService.ACTION_IMPORT_ITEMS,
+        null,
+        "itens importados: " + items.size() + "; salas criadas: " + createdRooms);
+    return new ImportResult(items.size(), createdRooms);
   }
 
   private long countRoomsOf(Inventory inventory) {
@@ -387,8 +456,15 @@ public class InventoryService {
           HttpStatus.CONFLICT, "O item possui histórico de validação e não pode ser excluído.");
     }
 
-    inventory.removeItem(itemToRemove.get());
+    Item removed = itemToRemove.get();
+    inventory.removeItem(removed);
     flushItemRemoval(inventory);
+    recordAct(
+        userId,
+        inventory,
+        InventoryAuditService.ACTION_REMOVE_ITEM,
+        itemId,
+        new AuditChanges().text("code", removed.code(), null).build());
 
     return true;
   }
@@ -409,6 +485,12 @@ public class InventoryService {
         inventory.items().stream().filter(item -> !withHistory.contains(item.id())).toList();
     toRemove.forEach(inventory::removeItem);
     flushItemRemoval(inventory);
+    recordAct(
+        userId,
+        inventory,
+        InventoryAuditService.ACTION_CLEAR_ITEMS,
+        null,
+        "removidos: " + toRemove.size() + "; mantidos: " + inventory.items().size());
 
     return new ClearResult(toRemove.size(), inventory.items().size());
   }
@@ -533,7 +615,19 @@ public class InventoryService {
       }
       throw e;
     }
-    return item;
+    // O flush grava uma cópia gerenciada do item (o objeto criado acima segue com id 0): a trilha e
+    // a resposta precisam do id verdadeiro.
+    Item saved =
+        itemRepository
+            .findByInventory_IdAndCode(inventoryId, item.code())
+            .orElseThrow(() -> new IllegalStateException("Item recém-criado não encontrado"));
+    recordAct(
+        userId,
+        inventory,
+        InventoryAuditService.ACTION_ADD_ITEM,
+        saved.id(),
+        new AuditChanges().text("code", null, saved.code()).build());
+    return saved;
   }
 
   /**

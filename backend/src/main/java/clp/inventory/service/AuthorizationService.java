@@ -117,6 +117,15 @@ public class AuthorizationService {
         && sectorAllocationRepository.existsByUser_IdAndSector_Id(userId, sectorId);
   }
 
+  /**
+   * Setor a gravar como o do autor numa trilha de auditoria: o do ato, quando a pessoa está alocada
+   * nele; nulo para quem não está (o administrador não pertence a um setor, e o papel dele vai na
+   * coluna {@code actor_role}).
+   */
+  public Long actorSectorId(long userId, Long sectorId) {
+    return isAllocatedTo(userId, sectorId) ? sectorId : null;
+  }
+
   public Set<Long> allocatedSectorIds(long userId) {
     return sectorAllocationRepository.findByUser_Id(userId).stream()
         .map(allocation -> allocation.sector().id())

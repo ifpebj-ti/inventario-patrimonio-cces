@@ -29,6 +29,7 @@ public class UserService {
   private final UserRepository userRepository;
   private final SectorAllocationRepository sectorAllocationRepository;
   private final AuthorizationService authorizationService;
+  private final AdminAuditService adminAuditService;
 
   @Value("${security.token.secret}")
   private String secretKey;
@@ -36,10 +37,12 @@ public class UserService {
   public UserService(
       UserRepository userRepository,
       SectorAllocationRepository sectorAllocationRepository,
-      AuthorizationService authorizationService) {
+      AuthorizationService authorizationService,
+      AdminAuditService adminAuditService) {
     this.userRepository = userRepository;
     this.sectorAllocationRepository = sectorAllocationRepository;
     this.authorizationService = authorizationService;
+    this.adminAuditService = adminAuditService;
   }
 
   /**
@@ -132,8 +135,21 @@ public class UserService {
       throw new ResponseStatusException(
           HttpStatus.CONFLICT, "Você não pode alterar o seu próprio papel de administrador.");
     }
+    boolean changed = user.isAdministrator() != administrator;
     user.setAdministrator(administrator);
-    return userRepository.save(user);
+    User saved = userRepository.save(user);
+    if (changed) {
+      adminAuditService.record(
+          actingUserId,
+          null,
+          administrator
+              ? AdminAuditService.ACTION_GRANT_ADMIN
+              : AdminAuditService.ACTION_REVOKE_ADMIN,
+          AdminAuditService.TARGET_USER,
+          userId,
+          null);
+    }
+    return saved;
   }
 
   /**
@@ -154,12 +170,25 @@ public class UserService {
           HttpStatus.CONFLICT,
           "Você não pode " + (active ? "ativar" : "desativar") + " a sua própria conta.");
     }
+    boolean changed = user.isActive() != active;
     user.setActive(active);
     if (!active) {
       // Reativar não pode ressuscitar os tokens emitidos antes da desativação.
       user.revokeAllSessions();
     }
-    return userRepository.save(user);
+    User saved = userRepository.save(user);
+    if (changed) {
+      adminAuditService.record(
+          actingUserId,
+          null,
+          active
+              ? AdminAuditService.ACTION_ACTIVATE_USER
+              : AdminAuditService.ACTION_DEACTIVATE_USER,
+          AdminAuditService.TARGET_USER,
+          userId,
+          null);
+    }
+    return saved;
   }
 
   /**

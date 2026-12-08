@@ -25,6 +25,8 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
   boolean existsByInventory_IdAndCode(Long inventoryId, String code);
 
+  Optional<Item> findByInventory_IdAndCode(Long inventoryId, String code);
+
   boolean existsByInventory_IdAndCodeAndIdNot(Long inventoryId, String code, Long id);
 
   Page<Item> findByInventory_Id(Long inventoryId, Pageable pageable);

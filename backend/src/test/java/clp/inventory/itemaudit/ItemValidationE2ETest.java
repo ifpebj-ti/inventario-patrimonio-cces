@@ -144,6 +144,7 @@ class ItemValidationE2ETest {
     assertThat(audit.get("status")).isEqualTo("VALIDATED");
     assertThat(audit.get("targetSectorId")).isEqualTo((int) sector.id());
     assertThat(audit.get("actorSectorId")).isEqualTo((int) sector.id());
+    assertThat(audit.get("actorRole")).isEqualTo("MEMBER");
   }
 
   @Test
@@ -167,7 +168,9 @@ class ItemValidationE2ETest {
 
     var audit = (Map<?, ?>) audits(admin, "?itemId=" + item.id()).getBody().get(0);
     assertThat(audit.get("eventType")).isEqualTo("VALIDATION");
+    // Sem setor, mas o papel registra que quem agiu foi um administrador.
     assertThat(audit.get("actorSectorId")).isNull();
+    assertThat(audit.get("actorRole")).isEqualTo("ADMIN");
   }
 
   @Test

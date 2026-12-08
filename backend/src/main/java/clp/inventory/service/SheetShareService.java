@@ -120,10 +120,9 @@ public class SheetShareService {
       String details) {
     User actor = userService.findUserById(userId);
     // O setor do autor é o do inventário quando a pessoa está alocada a ele; o administrador não
-    // pertence a um setor, então fica nulo.
+    // pertence a um setor, então fica nulo (o papel dele vai na própria linha da auditoria).
     Long sectorId = inventory.sector() == null ? null : inventory.sector().id();
-    Long actorSectorId =
-        sectorId != null && authorizationService.isAllocatedTo(userId, sectorId) ? sectorId : null;
+    Long actorSectorId = authorizationService.actorSectorId(userId, sectorId);
     inventoryAuditService.record(
         actor, actorSectorId, inventory.id(), action, recipient, status, details);
   }

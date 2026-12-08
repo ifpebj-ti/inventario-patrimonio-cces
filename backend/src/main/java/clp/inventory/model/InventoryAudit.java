@@ -1,13 +1,15 @@
 package clp.inventory.model;
 
+import clp.inventory.utils.ActorRole;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import org.hibernate.annotations.CreationTimestamp;
 
 /**
- * Registro de um ato administrativo que não tem item (hoje, exportar a planilha do inventário e
- * enviá-la por e-mail). Guarda também os atos recusados. O setor do autor e o inventário são ids
- * simples, sem chave estrangeira: o histórico não pode impedir excluir o setor nem o inventário.
+ * Registro de um ato administrativo que não tem item (exportar e enviar a planilha, reabrir, criar,
+ * editar, excluir e finalizar o inventário, e incluir, remover, limpar e importar itens). Guarda
+ * também os atos recusados. O setor do autor e o inventário são ids simples, sem chave estrangeira:
+ * o histórico não pode impedir excluir o setor nem o inventário.
  */
 @Entity
 @Table(name = "im_inventory_audit")
@@ -28,6 +30,10 @@ public class InventoryAudit {
   // Nulo para o administrador, que não pertence a um setor.
   @Column(name = "id_actor_sector")
   private Long actorSectorId;
+
+  // ADMIN ou MEMBER, no momento do ato; nulo nas linhas anteriores ao registro do papel.
+  @Column(name = "actor_role", length = 20)
+  private String actorRole;
 
   @Column(name = "id_inventory")
   private Long inventoryId;
@@ -76,6 +82,7 @@ public class InventoryAudit {
       String details) {
     this.actorUser = actorUser;
     this.actorSectorId = actorSectorId;
+    this.actorRole = ActorRole.of(actorUser);
     this.inventoryId = inventoryId;
     this.itemId = itemId;
     this.actionType = actionType;
@@ -94,6 +101,10 @@ public class InventoryAudit {
 
   public Long actorSectorId() {
     return actorSectorId;
+  }
+
+  public String actorRole() {
+    return actorRole;
   }
 
   public Long inventoryId() {
