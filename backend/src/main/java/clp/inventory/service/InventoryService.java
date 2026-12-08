@@ -1,5 +1,7 @@
 package clp.inventory.service;
 
+import clp.inventory.config.ApiExceptionHandler;
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.dto.InventoryDto;
 import clp.inventory.dto.NewItemRequest;
 import clp.inventory.dto.RoomsPreviewDto;
@@ -164,7 +166,7 @@ public class InventoryService {
     // Um setor é obrigatório na criação para que o inventário possa compor os indicadores por
     // setor.
     if (inventoryDto.sectorId() == null) {
-      throw new IllegalArgumentException("Sector must be selected");
+      throw new InvalidInputException("Sector must be selected");
     }
 
     User user = userService.findUserById(userId);
@@ -213,7 +215,7 @@ public class InventoryService {
     Inventory inventory =
         inventoryRepository
             .findById(inventoryId)
-            .orElseThrow(() -> new RuntimeException("Invalid inventory"));
+            .orElseThrow(() -> new InvalidInputException("Inventário não encontrado."));
     if (!canFinalize(inventory, userId)) {
       throw new ResponseStatusException(
           HttpStatus.FORBIDDEN, "Sem permissão para editar este inventário.");
@@ -227,7 +229,7 @@ public class InventoryService {
       Sector sector = findSector(inventoryDto.sectorId());
       authorizationService.requireSectorPermission(userId, sector.id());
       if (!sector.active()) {
-        throw new IllegalArgumentException("Selecione um setor ativo.");
+        throw new InvalidInputException("Selecione um setor ativo.");
       }
       inventory.setSector(sector);
     }
@@ -459,10 +461,10 @@ public class InventoryService {
 
   private void validateInventoryDto(InventoryDto inventoryDto) {
     if (inventoryDto.name() == null || inventoryDto.name().trim().isEmpty()) {
-      throw new IllegalArgumentException("Inventory name cannot be null or empty");
+      throw new InvalidInputException("Inventory name cannot be null or empty");
     }
     if (inventoryDto.plannedEndDate() == null || inventoryDto.plannedEndDate().isBlank()) {
-      throw new IllegalArgumentException("Planned end date cannot be null or empty");
+      throw new InvalidInputException("Planned end date cannot be null or empty");
     }
     parsePlannedEndDate(inventoryDto.plannedEndDate());
   }
@@ -471,21 +473,21 @@ public class InventoryService {
   private Sector findSector(Long sectorId) {
     return sectorRepository
         .findById(sectorId)
-        .orElseThrow(() -> new IllegalArgumentException("Sector not found"));
+        .orElseThrow(() -> new InvalidInputException("Sector not found"));
   }
 
   private LocalDate parsePlannedEndDate(String plannedEndDate) {
     try {
       return LocalDate.parse(plannedEndDate);
     } catch (DateTimeParseException e) {
-      throw new IllegalArgumentException("Planned end date must use the yyyy-MM-dd format");
+      throw new InvalidInputException("Planned end date must use the yyyy-MM-dd format");
     }
   }
 
   // Impede prazos retroativos em relação à data de criação.
   private void validatePlannedEndDate(LocalDate plannedEndDate, LocalDate createdAt) {
     if (plannedEndDate.isBefore(createdAt)) {
-      throw new IllegalArgumentException(
+      throw new InvalidInputException(
           "Planned end date cannot be earlier than the inventory creation date");
     }
   }
@@ -496,8 +498,8 @@ public class InventoryService {
     }
   }
 
-  private IllegalArgumentException duplicateName(String inventoryName) {
-    return new IllegalArgumentException(
+  private InvalidInputException duplicateName(String inventoryName) {
+    return new InvalidInputException(
         "Inventory with name '" + inventoryName + "' already exists for this user");
   }
 
@@ -508,23 +510,25 @@ public class InventoryService {
   @Transactional
   public Item addSingleItemToInventory(long inventoryId, NewItemRequest request, long userId) {
     Inventory inventory = requireItemStructureChange(inventoryId, userId);
-    try {
-      if (request.code() == null || request.code().isBlank()) {
-        throw new IllegalArgumentException("Item code cannot be null or empty");
-      }
-      Item item = request.toNewItem();
-      if (itemRepository.existsByInventory_IdAndCode(inventoryId, item.code())) {
-        throw new IllegalArgumentException(duplicateCodeMessage(item.code()));
-      }
-      attachRoom(inventory, item);
-      inventory.addItem(item);
-      inventoryRepository.saveAndFlush(inventory);
-      return item;
-    } catch (DataIntegrityViolationException e) {
-      throw new RuntimeException("Error adding item: " + duplicateCodeMessage(request.code()));
-    } catch (Exception e) {
-      throw new RuntimeException("Error adding item: " + e.getMessage());
+    if (request.code() == null || request.code().isBlank()) {
+      throw new InvalidInputException("Item code cannot be null or empty");
     }
+    Item item = request.toNewItem();
+    if (itemRepository.existsByInventory_IdAndCode(inventoryId, item.code())) {
+      throw new InvalidInputException(duplicateCodeMessage(item.code()));
+    }
+    attachRoom(inventory, item);
+    inventory.addItem(item);
+    try {
+      inventoryRepository.saveAndFlush(inventory);
+    } catch (DataIntegrityViolationException e) {
+      // Corrida: outro pedido gravou o mesmo código entre a conferência e o flush.
+      if (ApiExceptionHandler.hasSqlState(e, ApiExceptionHandler.UNIQUE_VIOLATION)) {
+        throw new InvalidInputException(duplicateCodeMessage(request.code()));
+      }
+      throw e;
+    }
+    return item;
   }
 
   private static String duplicateCodeMessage(String code) {

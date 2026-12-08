@@ -455,6 +455,63 @@ class InventoryItemsE2ETest {
   }
 
   @Test
+  void paginacaoInvalidaDevolve400LegivelESemTextoDoSpringData() {
+    long[] s = setup();
+
+    for (String query :
+        new String[] {
+          "page=-1&pageSize=50", "page=0&pageSize=0", "page=0&pageSize=5001", "page=0&pageSize=abc"
+        }) {
+      var response =
+          restTemplate.exchange(
+              "/inventory/inventory-items?inventoryId=" + s[2] + "&" + query,
+              HttpMethod.GET,
+              new HttpEntity<>(authHeaders(s[0])),
+              String.class);
+
+      assertThat(response.getStatusCode()).as(query).isEqualTo(HttpStatus.BAD_REQUEST);
+      assertThat(response.getHeaders().getContentType().toString())
+          .as(query)
+          .contains("application/problem+json");
+      assertThat(response.getBody()).as(query).doesNotContain("Page index", "Page size");
+    }
+
+    var limit =
+        restTemplate.exchange(
+            "/inventory/inventory-items?inventoryId=" + s[2] + "&page=0&pageSize=2000",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(s[0])),
+            List.class);
+    assertThat(limit.getStatusCode()).isEqualTo(HttpStatus.OK);
+  }
+
+  @Test
+  void itemAvulsoComCargaInvalidaNaoVazaNomeDeEntidadeNoCorpo() {
+    long[] s = setup();
+    var item = new HashMap<String, Object>();
+    item.put("code", "X".repeat(500));
+    item.put("name", "Mesa");
+    item.put("price", "10,00");
+
+    var response =
+        restTemplate.exchange(
+            "/inventory/add-single-item?inventoryId=" + s[2],
+            HttpMethod.POST,
+            new HttpEntity<>(item, authHeaders(s[0])),
+            String.class);
+
+    assertThat(
+            response.getStatusCode().is4xxClientError()
+                || response.getStatusCode().is5xxServerError())
+        .isTrue();
+    assertThat(response.getBody())
+        .doesNotContain("clp.inventory.model")
+        .doesNotContain("org.hibernate")
+        .doesNotContain("Error adding item")
+        .doesNotContain("PSQLException");
+  }
+
+  @Test
   void itemAvulsoRecusaValorAusenteOuMalformadoESalvaOValorEmReais() {
     long[] s = setup();
     String url = "/inventory/add-single-item?inventoryId=" + s[2];

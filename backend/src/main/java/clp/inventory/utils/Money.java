@@ -1,5 +1,6 @@
 package clp.inventory.utils;
 
+import clp.inventory.config.InvalidInputException;
 import java.math.BigDecimal;
 import java.util.regex.Pattern;
 
@@ -46,10 +47,10 @@ public final class Money {
             ? ""
             : text.replace(NO_BREAK_SPACE, ' ').replace(NARROW_NO_BREAK_SPACE, ' ').strip();
     if (value.isEmpty()) {
-      throw new IllegalArgumentException(MISSING_MESSAGE);
+      throw new InvalidInputException(MISSING_MESSAGE);
     }
     if (value.length() > MAX_LENGTH) {
-      throw new IllegalArgumentException(INVALID_MESSAGE);
+      throw new InvalidInputException(INVALID_MESSAGE);
     }
     if (value.startsWith("R$")) {
       value = value.substring(2).strip();
@@ -62,7 +63,7 @@ public final class Money {
       value = value.replace(".", "");
     }
     if (!NORMALIZED.matcher(value).matches()) {
-      throw new IllegalArgumentException(INVALID_MESSAGE);
+      throw new InvalidInputException(INVALID_MESSAGE);
     }
     return new BigDecimal(value).movePointRight(2).longValueExact();
   }

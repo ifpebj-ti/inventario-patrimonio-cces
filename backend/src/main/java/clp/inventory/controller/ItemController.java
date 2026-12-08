@@ -64,17 +64,13 @@ public class ItemController {
           List<Long> ids,
       HttpServletRequest request) {
     itemService.requireItemsView(ids, actingUserId(request));
-    try {
-      byte[] pdf = itemPdfService.generateItemPdf(ids);
+    byte[] pdf = itemPdfService.generateItemPdf(ids);
 
-      HttpHeaders headers = new HttpHeaders();
-      headers.setContentType(MediaType.APPLICATION_PDF);
-      headers.setContentDispositionFormData("filename", "etiquetas.pdf");
+    HttpHeaders headers = new HttpHeaders();
+    headers.setContentType(MediaType.APPLICATION_PDF);
+    headers.setContentDispositionFormData("filename", "etiquetas.pdf");
 
-      return new ResponseEntity<>(pdf, headers, HttpStatus.OK);
-    } catch (Exception e) {
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-    }
+    return new ResponseEntity<>(pdf, headers, HttpStatus.OK);
   }
 
   @Operation(summary = "Buscar item por id", description = "Exige enxergar o inventário do item.")
@@ -244,17 +240,13 @@ public class ItemController {
           long inventoryId,
       HttpServletRequest request) {
     itemService.requireInventoryView(inventoryId, actingUserId(request));
-    try {
-      byte[] pdf = itemPdfService.generateAllItemsPdf(inventoryId);
+    byte[] pdf = itemPdfService.generateAllItemsPdf(inventoryId);
 
-      HttpHeaders headers = new HttpHeaders();
-      headers.setContentType(MediaType.APPLICATION_PDF);
-      headers.setContentDispositionFormData("filename", "etiquetas.pdf");
+    HttpHeaders headers = new HttpHeaders();
+    headers.setContentType(MediaType.APPLICATION_PDF);
+    headers.setContentDispositionFormData("filename", "etiquetas.pdf");
 
-      return new ResponseEntity<>(pdf, headers, HttpStatus.OK);
-    } catch (Exception e) {
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-    }
+    return new ResponseEntity<>(pdf, headers, HttpStatus.OK);
   }
 
   @Operation(

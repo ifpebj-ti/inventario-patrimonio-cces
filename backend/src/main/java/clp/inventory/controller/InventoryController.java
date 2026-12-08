@@ -1,5 +1,6 @@
 package clp.inventory.controller;
 
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.dto.*;
 import clp.inventory.dto.doc.ImportItemsResponse;
 import clp.inventory.dto.doc.InventoryDetailsResponse;
@@ -38,13 +39,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.poi.ss.usermodel.*;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.server.ResponseStatusException;
 
 @Tag(
     name = "Inventários",
@@ -83,19 +82,11 @@ public class InventoryController {
   @PostMapping("/new-inventory")
   public ResponseEntity<?> createInventory(
       @Valid @RequestBody InventoryDto inventoryDto, HttpServletRequest request) {
-    try {
-      String userId = request.getAttribute("id_user").toString();
-      Inventory newInventory =
-          inventoryService.createInventory(inventoryDto, UserIds.parse(userId));
+    String userId = request.getAttribute("id_user").toString();
+    Inventory newInventory = inventoryService.createInventory(inventoryDto, UserIds.parse(userId));
 
-      // Retorna o DTO enriquecido com status, setor e total de itens.
-      return ResponseEntity.status(HttpStatus.CREATED).body(inventoryService.toDto(newInventory));
-    } catch (ResponseStatusException e) {
-      throw e;
-    } catch (RuntimeException e) {
-      return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-          .body("Error creating inventory: " + e.getMessage());
-    }
+    // Retorna o DTO enriquecido com status, setor e total de itens.
+    return ResponseEntity.status(HttpStatus.CREATED).body(inventoryService.toDto(newInventory));
   }
 
   @Operation(
@@ -211,15 +202,9 @@ public class InventoryController {
       @PathVariable Long inventoryId,
       @Parameter(hidden = true) @RequestHeader("Authorization") String authHeader) {
     String userId = authenticationUtils.getUserIdFromToken(authHeader);
-    try {
-      inventoryService.deleteInventory(inventoryId, UserIds.parse(userId));
-      return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
-    } catch (ResponseStatusException | DataIntegrityViolationException e) {
-      // A FK da auditoria vira 409 no ApiExceptionHandler, não 400.
-      throw e;
-    } catch (RuntimeException e) {
-      return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
-    }
+    // A FK da auditoria vira 409 no ApiExceptionHandler.
+    inventoryService.deleteInventory(inventoryId, UserIds.parse(userId));
+    return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
   }
 
   @Operation(
@@ -240,15 +225,9 @@ public class InventoryController {
       @RequestBody InventoryDto inventoryDto,
       @Parameter(hidden = true) @RequestHeader("Authorization") String authHeader) {
     String userId = authenticationUtils.getUserIdFromToken(authHeader);
-    try {
-      Inventory updatedInventory =
-          inventoryService.updateInventory(inventoryId, inventoryDto, UserIds.parse(userId));
-      return ResponseEntity.status(HttpStatus.OK).body(inventoryService.toDto(updatedInventory));
-    } catch (ResponseStatusException e) {
-      throw e;
-    } catch (RuntimeException e) {
-      return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
-    }
+    Inventory updatedInventory =
+        inventoryService.updateInventory(inventoryId, inventoryDto, UserIds.parse(userId));
+    return ResponseEntity.status(HttpStatus.OK).body(inventoryService.toDto(updatedInventory));
   }
 
   @Operation(
@@ -275,15 +254,9 @@ public class InventoryController {
       @Parameter(description = "Id do inventário.") @RequestParam("inventoryId") long inventoryId,
       @RequestBody NewItemRequest newItem,
       HttpServletRequest request) {
-    try {
-      Item item =
-          inventoryService.addSingleItemToInventory(inventoryId, newItem, actingUserId(request));
-      return ResponseEntity.status(HttpStatus.CREATED).body(ItemDto.from(item));
-    } catch (ResponseStatusException e) {
-      throw e;
-    } catch (RuntimeException e) {
-      return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
-    }
+    Item item =
+        inventoryService.addSingleItemToInventory(inventoryId, newItem, actingUserId(request));
+    return ResponseEntity.status(HttpStatus.CREATED).body(ItemDto.from(item));
   }
 
   @Operation(
@@ -310,8 +283,9 @@ public class InventoryController {
         content = @Content),
     @ApiResponse(
         responseCode = "500",
-        description = "Erro ao processar o arquivo.",
-        content = @Content(schema = @Schema(implementation = MessageResponse.class)))
+        description =
+            "Erro interno ao processar o arquivo. Corpo em RFC 7807 com occurrenceId, o código que o suporte usa para achar o erro no log.",
+        content = @Content)
   })
   @PostMapping(
       value = "/add-items",
@@ -319,7 +293,8 @@ public class InventoryController {
   public ResponseEntity<?> addItemsToInventory(
       @Parameter(description = "Id do inventário.") @RequestParam("inventoryId") long inventoryId,
       @Parameter(description = "Planilha .csv.") @RequestParam("file") MultipartFile file,
-      HttpServletRequest request) {
+      HttpServletRequest request)
+      throws IOException {
     // Só gestor/admin do setor importa, o inventário não pode estar finalizado nem ter itens.
     inventoryService.requireImportAllowed(inventoryId, actingUserId(request));
     if (file.isEmpty()) {
@@ -374,13 +349,8 @@ public class InventoryController {
       response.put("createdRooms", imported.createdRooms());
       response.put("status", "Todos os itens foram adicionados com sucesso!");
       return ResponseEntity.status(HttpStatus.CREATED).body(response);
-    } catch (ResponseStatusException e) {
-      throw e;
-    } catch (IllegalArgumentException e) {
+    } catch (InvalidInputException e) {
       return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", e.getMessage()));
-    } catch (Exception e) {
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-          .body(Map.of("message", "Erro ao processar o arquivo CSV: " + e.getMessage()));
     }
   }
 
@@ -471,8 +441,9 @@ public class InventoryController {
         content = @Content),
     @ApiResponse(
         responseCode = "500",
-        description = "Erro ao processar o arquivo.",
-        content = @Content(schema = @Schema(implementation = MessageResponse.class)))
+        description =
+            "Erro interno ao processar o arquivo. Corpo em RFC 7807 com occurrenceId, o código que o suporte usa para achar o erro no log.",
+        content = @Content)
   })
   @PostMapping(
       value = "/validate-sheet",
@@ -482,7 +453,8 @@ public class InventoryController {
       @Parameter(description = "Inventário de destino; se informado, devolve a prévia das salas.")
           @RequestParam(value = "inventoryId", required = false)
           Long inventoryId,
-      HttpServletRequest request) {
+      HttpServletRequest request)
+      throws IOException {
     inventoryService.requireCanImport(actingUserId(request));
     if (file.isEmpty()) {
       return ResponseEntity.status(HttpStatus.BAD_REQUEST)
@@ -530,14 +502,9 @@ public class InventoryController {
         body.put("existingRooms", rooms.existingRooms());
       }
       return ResponseEntity.status(HttpStatus.OK).body(body);
-    } catch (ResponseStatusException e) {
-      throw e;
-    } catch (IllegalArgumentException e) {
+    } catch (InvalidInputException e) {
       return ResponseEntity.status(HttpStatus.BAD_REQUEST)
           .body(Map.of("message", e.getMessage(), "hasErrors", true));
-    } catch (Exception e) {
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-          .body(Map.of("message", "Erro ao processar o arquivo CSV: " + e.getMessage()));
     }
   }
 
@@ -553,20 +520,15 @@ public class InventoryController {
   })
   @GetMapping("/user-inventories")
   public ResponseEntity<?> getInventories(HttpServletRequest request) {
-    try {
-      String userId = request.getAttribute("id_user").toString();
-      List<Inventory> inventories = inventoryService.getUserInventories(UserIds.parse(userId));
+    String userId = request.getAttribute("id_user").toString();
+    List<Inventory> inventories = inventoryService.getUserInventories(UserIds.parse(userId));
 
-      // A listagem devolve os dados necessários para filtros, ordenação e indicadores sem expor a
-      // entidade.
-      List<InventoryDto> inventoryDtos =
-          inventories.stream().map(inventoryService::toDto).collect(Collectors.toList());
+    // A listagem devolve os dados necessários para filtros, ordenação e indicadores sem expor a
+    // entidade.
+    List<InventoryDto> inventoryDtos =
+        inventories.stream().map(inventoryService::toDto).collect(Collectors.toList());
 
-      return ResponseEntity.status(HttpStatus.OK).body(inventoryDtos);
-    } catch (RuntimeException e) {
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-          .body("Error retrieving inventories: " + e.getMessage());
-    }
+    return ResponseEntity.status(HttpStatus.OK).body(inventoryDtos);
   }
 
   @Operation(
@@ -614,16 +576,11 @@ public class InventoryController {
           int pageSize,
       HttpServletRequest request) {
     inventoryService.requireInventoryView(inventoryId, actingUserId(request));
-    try {
-      Page<Item> items = itemService.listInventoryItems(inventoryId, page, pageSize);
+    Page<Item> items = itemService.listInventoryItems(inventoryId, page, pageSize);
 
-      List<ItemDto> itemDtos = items.stream().map(ItemDto::from).collect(Collectors.toList());
+    List<ItemDto> itemDtos = items.stream().map(ItemDto::from).collect(Collectors.toList());
 
-      return ResponseEntity.status(HttpStatus.OK).body(itemDtos);
-    } catch (RuntimeException e) {
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-          .body("Error retrieving inventories: " + e.getMessage());
-    }
+    return ResponseEntity.status(HttpStatus.OK).body(itemDtos);
   }
 
   private long actingUserId(HttpServletRequest request) {
@@ -713,7 +670,7 @@ public class InventoryController {
 
       String firstLine = reader.readLine();
       if (firstLine == null || firstLine.trim().isEmpty()) {
-        throw new IllegalArgumentException(
+        throw new InvalidInputException(
             "O arquivo enviado está vazio. Baixe o modelo oficial de planilha.");
       }
 
@@ -730,7 +687,7 @@ public class InventoryController {
 
       List<String> headers = parseCsvLine(firstLine, delimiter);
       if (headers.isEmpty()) {
-        throw new IllegalArgumentException(
+        throw new InvalidInputException(
             "O arquivo enviado não possui cabeçalho válido. Baixe o modelo oficial.");
       }
 
@@ -779,7 +736,7 @@ public class InventoryController {
 
       // Validação estrita: A coluna de Código é OBRIGATÓRIA no cabeçalho
       if (colCode == -1) {
-        throw new IllegalArgumentException(
+        throw new InvalidInputException(
             "O arquivo enviado não possui as colunas obrigatórias esperadas (coluna 'Código' não encontrada). Baixe o modelo oficial.");
       }
 
@@ -806,7 +763,7 @@ public class InventoryController {
       }
 
       if (items.isEmpty()) {
-        throw new IllegalArgumentException(
+        throw new InvalidInputException(
             "A planilha não contém itens ou dados para importar após o cabeçalho.");
       }
     }
