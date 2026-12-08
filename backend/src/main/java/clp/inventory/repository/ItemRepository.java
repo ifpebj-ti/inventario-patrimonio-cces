@@ -14,6 +14,8 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
 
   boolean existsByInventory_IdAndCode(Long inventoryId, String code);
 
+  boolean existsByInventory_IdAndCodeAndIdNot(Long inventoryId, String code, Long id);
+
   Page<Item> findByInventory_Id(Long inventoryId, Pageable pageable);
 
   // Contagens usadas para o status do inventário e os indicadores do dashboard.

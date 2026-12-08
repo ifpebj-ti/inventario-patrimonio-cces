@@ -1,5 +1,6 @@
 package clp.inventory.service;
 
+import clp.inventory.config.ApiExceptionHandler;
 import clp.inventory.config.InvalidInputException;
 import clp.inventory.dto.ItemDto;
 import clp.inventory.dto.ObservationDto;
@@ -10,6 +11,7 @@ import clp.inventory.model.Room;
 import clp.inventory.model.Sector;
 import clp.inventory.repository.InventoryRepository;
 import clp.inventory.repository.ItemRepository;
+import clp.inventory.utils.ItemCodes;
 import clp.inventory.utils.Money;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -17,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -388,8 +391,12 @@ public class ItemService {
             ? !Objects.equals(currentRoomId, updatedItem.roomId())
             : !Objects.equals(existingItem.locale(), updatedItem.locale());
 
+    // O código só é conferido quando muda: um item antigo, com código fora das regras de hoje,
+    // ainda
+    // pode ter o resto editado.
+    boolean codeChanged = !Objects.equals(existingItem.code(), updatedItem.code());
     boolean dataChanged =
-        !Objects.equals(existingItem.code(), updatedItem.code())
+        codeChanged
             || !Objects.equals(existingItem.description(), updatedItem.description())
             || roomChanged
             || !Objects.equals(existingItem.responsible(), updatedItem.responsible())
@@ -402,8 +409,23 @@ public class ItemService {
       }
       requireDataEditable(inventory, existingItem);
 
+      String newCode = existingItem.code();
+      if (codeChanged) {
+        try {
+          newCode = ItemCodes.normalize(updatedItem.code());
+        } catch (InvalidInputException e) {
+          throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        if (!newCode.equals(existingItem.code())
+            && itemRepository.existsByInventory_IdAndCodeAndIdNot(
+                inventory.id(), newCode, existingItem.id())) {
+          throw new ResponseStatusException(
+              HttpStatus.CONFLICT, ItemCodes.duplicateMessage(newCode));
+        }
+      }
+
       ItemSnapshot before = ItemSnapshot.of(existingItem);
-      existingItem.setCode(updatedItem.code());
+      existingItem.setCode(newCode);
       existingItem.setName("");
       existingItem.setDescription(updatedItem.description());
       existingItem.setPrice(priceParseLong);
@@ -411,7 +433,16 @@ public class ItemService {
         changeRoom(existingItem, inventory, updatedItem);
       }
       existingItem.setResponsible(updatedItem.responsible());
-      itemRepository.save(existingItem);
+      try {
+        itemRepository.saveAndFlush(existingItem);
+      } catch (DataIntegrityViolationException e) {
+        // Corrida: outro pedido gravou esse código entre a conferência e o flush.
+        if (ApiExceptionHandler.hasSqlState(e, ApiExceptionHandler.UNIQUE_VIOLATION)) {
+          throw new ResponseStatusException(
+              HttpStatus.CONFLICT, ItemCodes.duplicateMessage(newCode));
+        }
+        throw e;
+      }
       recordItemUpdate(existingItem, inventory, userId, before);
     }
 

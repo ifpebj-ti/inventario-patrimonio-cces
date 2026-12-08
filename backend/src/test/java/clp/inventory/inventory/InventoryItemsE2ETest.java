@@ -571,6 +571,120 @@ class InventoryItemsE2ETest {
         .doesNotContain("PSQLException");
   }
 
+  private ResponseEntity<String> addSingle(long[] s, String code) {
+    var item = new HashMap<String, Object>();
+    item.put("code", code);
+    item.put("name", "Mesa");
+    item.put("price", "10,00");
+    return restTemplate.exchange(
+        "/inventory/add-single-item?inventoryId=" + s[2],
+        HttpMethod.POST,
+        new HttpEntity<>(item, authHeaders(s[0])),
+        String.class);
+  }
+
+  private ResponseEntity<String> editCode(long adminId, Map<?, ?> item, String newCode) {
+    var body = new HashMap<String, Object>();
+    body.put("id", item.get("id"));
+    body.put("code", newCode);
+    body.put("description", "Mesa");
+    body.put("responsible", "Maria");
+    body.put("price", "10,00");
+    body.put("isValid", false);
+    return restTemplate.exchange(
+        "/item/" + item.get("id"),
+        HttpMethod.PUT,
+        new HttpEntity<>(body, authHeaders(adminId)),
+        String.class);
+  }
+
+  private Map<?, ?> itemWithCode(long[] s, String code) {
+    for (Object o : listItems(s[0], s[2]).getBody()) {
+      if (code.equals(((Map<?, ?>) o).get("code"))) {
+        return (Map<?, ?>) o;
+      }
+    }
+    throw new AssertionError("item " + code + " não encontrado");
+  }
+
+  @Test
+  void itemAvulsoAparaEORepetidoComEspacoNaPontaEhRecusado() {
+    long[] s = setup();
+
+    assertThat(addSingle(s, "DUP-CODE").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    var spaced = addSingle(s, "DUP-CODE ");
+    var padded = addSingle(s, "  PAD-1  ");
+
+    assertThat(spaced.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(spaced.getBody()).contains("Já existe um item com o código 'DUP-CODE'");
+    assertThat(padded.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    assertThat(itemWithCode(s, "PAD-1")).isNotNull();
+    assertThat(listItems(s[0], s[2]).getBody()).hasSize(2);
+  }
+
+  @Test
+  void editarOCodigoParaODeOutroItemDevolve409ENadaMuda() {
+    long[] s = setup();
+    addSingle(s, "ED-A");
+    addSingle(s, "ED-B");
+    Map<?, ?> a = itemWithCode(s, "ED-A");
+
+    var response = editCode(s[0], a, "ED-B");
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(response.getBody()).contains("Já existe um item com o código 'ED-B'");
+    assertThat(itemWithCode(s, "ED-A")).isNotNull();
+  }
+
+  @Test
+  void editarMantendoOCodigoOuTrocandoParaUmCodigoLivreFunciona() {
+    long[] s = setup();
+    addSingle(s, "ED-C");
+    Map<?, ?> c = itemWithCode(s, "ED-C");
+
+    assertThat(editCode(s[0], c, "ED-C").getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(editCode(s[0], c, "  ED-NOVO ").getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(itemWithCode(s, "ED-NOVO")).isNotNull();
+  }
+
+  @Test
+  void editarComCodigoInvalidoDevolve400() {
+    long[] s = setup();
+    addSingle(s, "ED-D");
+    Map<?, ?> d = itemWithCode(s, "ED-D");
+
+    for (String bad : new String[] {"", "   ", "X".repeat(31), "=1+1", "@A1"}) {
+      assertThat(editCode(s[0], d, bad).getStatusCode())
+          .as("código '%s'", bad)
+          .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+    assertThat(itemWithCode(s, "ED-D")).isNotNull();
+  }
+
+  @Test
+  void duasEdicoesSimultaneasParaOMesmoCodigoUmaPassaEAOutraDa409() throws Exception {
+    long[] s = setup();
+    for (int i = 0; i < 6; i++) {
+      addSingle(s, "RC-" + i);
+    }
+    var pool = java.util.concurrent.Executors.newFixedThreadPool(6);
+    try {
+      List<java.util.concurrent.Callable<Integer>> calls = new java.util.ArrayList<>();
+      for (int i = 0; i < 6; i++) {
+        Map<?, ?> item = itemWithCode(s, "RC-" + i);
+        calls.add(() -> editCode(s[0], item, "RC-ALVO").getStatusCode().value());
+      }
+      Map<Integer, Integer> statuses = new HashMap<>();
+      for (var future : pool.invokeAll(calls)) {
+        statuses.merge(future.get(), 1, Integer::sum);
+      }
+      assertThat(statuses).containsOnlyKeys(200, 409);
+      assertThat(statuses.get(200)).isEqualTo(1);
+    } finally {
+      pool.shutdown();
+    }
+  }
+
   @Test
   void itemAvulsoRecusaValorAusenteOuMalformadoESalvaOValorEmReais() {
     long[] s = setup();
