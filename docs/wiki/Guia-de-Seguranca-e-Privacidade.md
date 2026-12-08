@@ -61,7 +61,7 @@ Este guia explica **como o Inventarium protege o sistema e os dados**, **o que c
 | Importação | Só CSV; o arquivo inteiro é validado e **ou entra por completo ou nada entra**; códigos únicos e valores validados |
 | Exportação | Só administrador e gestor do setor; a planilha é XLSX com células de texto |
 | Envio por e-mail | Só para endereços do domínio institucional e no máximo 10 envios por hora por pessoa |
-| Auditoria | Registro de toda conferência, desfazer conferência, "não localizado" e edição do item, e de cada exportação e envio de planilha, **inclusive os recusados** |
+| Auditoria | Registro de toda conferência, desfazer conferência, "não localizado" e edição do item, de cada exportação e envio de planilha, **inclusive os recusados**, dos atos sobre inventário e itens (criar, editar, excluir, finalizar, reabrir, incluir, remover, limpar e importar) e dos **atos administrativos** (setor, cargo, sala, alocação, papel de administrador e ativação de usuário), com o papel de quem agiu |
 
 ### 2.3 Rede e aplicação
 

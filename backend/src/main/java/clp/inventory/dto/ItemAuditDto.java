@@ -14,6 +14,12 @@ public record ItemAuditDto(
                 "Setor do autor, quando ele é alocado ao setor do inventário; nulo para administrador ou outro setor.",
             example = "1")
         Long actorSectorId,
+    @Schema(
+            description =
+                "Papel de quem agiu no momento do ato: ADMIN ou MEMBER. É o que identifica o administrador, que não pertence a um setor (actorSectorId nulo). Nulo nos registros anteriores a este campo.",
+            example = "MEMBER",
+            allowableValues = {"ADMIN", "MEMBER"})
+        String actorRole,
     @Schema(description = "Setor dono do inventário.", example = "1") Long targetSectorId,
     @Schema(description = "Sala em que o item foi encontrado.", example = "7") Long foundRoomId,
     @Schema(description = "Nome da sala em que foi encontrado.", example = "Sala 101")
@@ -45,6 +51,7 @@ public record ItemAuditDto(
         audit.inventory() != null ? audit.inventory().id() : null,
         audit.actorUser().getId(),
         audit.actorSector() != null ? audit.actorSector().id() : null,
+        audit.actorRole(),
         audit.targetSector() != null ? audit.targetSector().id() : null,
         audit.foundRoom() != null ? audit.foundRoom().id() : null,
         audit.foundRoom() != null ? audit.foundRoom().name() : null,

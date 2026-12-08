@@ -7,6 +7,7 @@ import clp.inventory.repository.ItemAuditRepository;
 import clp.inventory.repository.ItemRepository;
 import clp.inventory.repository.RoomRepository;
 import clp.inventory.repository.SectorRepository;
+import clp.inventory.utils.AuditChanges;
 import clp.inventory.utils.RoomNames;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -27,18 +28,21 @@ public class RoomService {
   private final ItemRepository itemRepository;
   private final ItemAuditRepository itemAuditRepository;
   private final AuthorizationService authorizationService;
+  private final AdminAuditService adminAuditService;
 
   public RoomService(
       RoomRepository roomRepository,
       SectorRepository sectorRepository,
       ItemRepository itemRepository,
       ItemAuditRepository itemAuditRepository,
-      AuthorizationService authorizationService) {
+      AuthorizationService authorizationService,
+      AdminAuditService adminAuditService) {
     this.roomRepository = roomRepository;
     this.sectorRepository = sectorRepository;
     this.itemRepository = itemRepository;
     this.itemAuditRepository = itemAuditRepository;
     this.authorizationService = authorizationService;
+    this.adminAuditService = adminAuditService;
   }
 
   @Transactional(readOnly = true)
@@ -57,13 +61,22 @@ public class RoomService {
     if (roomRepository.findBySector_IdAndNormalizedName(sectorId, normalized).isPresent()) {
       throw duplicate(display);
     }
+    Room created;
     try {
       // saveAndFlush: se outra requisição criou a mesma sala entre a conferência e a gravação, a
       // constraint recusa aqui e vira 400, em vez de 500 no commit.
-      return toDto(roomRepository.saveAndFlush(new Room(sector, display, normalized)));
+      created = roomRepository.saveAndFlush(new Room(sector, display, normalized));
     } catch (DataIntegrityViolationException e) {
       throw duplicate(display);
     }
+    adminAuditService.record(
+        actingUserId,
+        sectorId,
+        AdminAuditService.ACTION_CREATE_ROOM,
+        AdminAuditService.TARGET_ROOM,
+        created.id(),
+        new AuditChanges().text("name", null, created.name()).build());
+    return toDto(created);
   }
 
   @Transactional
@@ -80,12 +93,25 @@ public class RoomService {
             other -> {
               throw duplicate(display);
             });
+    String oldName = room.name();
     room.rename(display, normalized);
+    Room renamed;
     try {
-      return toDto(roomRepository.saveAndFlush(room));
+      renamed = roomRepository.saveAndFlush(room);
     } catch (DataIntegrityViolationException e) {
       throw duplicate(display);
     }
+    String changes = new AuditChanges().text("name", oldName, renamed.name()).build();
+    if (changes != null) {
+      adminAuditService.record(
+          actingUserId,
+          sectorId,
+          AdminAuditService.ACTION_RENAME_ROOM,
+          AdminAuditService.TARGET_ROOM,
+          roomId,
+          changes);
+    }
+    return toDto(renamed);
   }
 
   @Transactional
@@ -98,6 +124,13 @@ public class RoomService {
           "A sala possui itens vinculados e não pode ser excluída; mova os itens antes.");
     }
     roomRepository.delete(room);
+    adminAuditService.record(
+        actingUserId,
+        room.sector().id(),
+        AdminAuditService.ACTION_DELETE_ROOM,
+        AdminAuditService.TARGET_ROOM,
+        roomId,
+        new AuditChanges().text("name", room.name(), null).build());
   }
 
   /** O setor tem ao menos uma sala cadastrada (a partir daí validar exige informar a sala). */

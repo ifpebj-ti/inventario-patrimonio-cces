@@ -8,10 +8,12 @@ import clp.inventory.model.Role;
 import clp.inventory.repository.PermissionRepository;
 import clp.inventory.repository.RoleRepository;
 import clp.inventory.repository.SectorAllocationRepository;
+import clp.inventory.utils.AuditChanges;
 import java.util.HashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -32,16 +34,19 @@ public class RoleService {
   private final PermissionRepository permissionRepository;
   private final SectorAllocationRepository sectorAllocationRepository;
   private final AuthorizationService authorizationService;
+  private final AdminAuditService adminAuditService;
 
   public RoleService(
       RoleRepository roleRepository,
       PermissionRepository permissionRepository,
       SectorAllocationRepository sectorAllocationRepository,
-      AuthorizationService authorizationService) {
+      AuthorizationService authorizationService,
+      AdminAuditService adminAuditService) {
     this.roleRepository = roleRepository;
     this.permissionRepository = permissionRepository;
     this.sectorAllocationRepository = sectorAllocationRepository;
     this.authorizationService = authorizationService;
+    this.adminAuditService = adminAuditService;
   }
 
   @Transactional(readOnly = true)
@@ -66,7 +71,19 @@ public class RoleService {
     }
     Role role = new Role(name, description);
     role.setPermissions(resolvePermissions(request));
-    return toDto(roleRepository.save(role));
+    Role saved = roleRepository.save(role);
+    adminAuditService.record(
+        actingUserId,
+        null,
+        AdminAuditService.ACTION_CREATE_ROLE,
+        AdminAuditService.TARGET_ROLE,
+        saved.id(),
+        new AuditChanges()
+            .text("name", null, saved.name())
+            .text("description", null, saved.description())
+            .plain("permissions", "[]", permissionNames(saved))
+            .build());
+    return toDto(saved);
   }
 
   @Transactional
@@ -78,10 +95,37 @@ public class RoleService {
     if (roleRepository.existsByNameAndIdNot(name, id)) {
       throw new InvalidInputException("Já existe um cargo com o nome '" + name + "'.");
     }
+    String oldName = role.name();
+    String oldDescription = role.description();
+    String oldPermissions = permissionNames(role);
     role.setName(name);
     role.setDescription(description);
     role.setPermissions(resolvePermissions(request));
-    return toDto(roleRepository.save(role));
+    Role saved = roleRepository.save(role);
+    // As permissões de um cargo valem na hora para todas as alocações dele: é o ato mais sensível.
+    String changes =
+        new AuditChanges()
+            .text("name", oldName, saved.name())
+            .text("description", oldDescription, saved.description())
+            .plain("permissions", oldPermissions, permissionNames(saved))
+            .build();
+    if (changes != null) {
+      adminAuditService.record(
+          actingUserId,
+          null,
+          AdminAuditService.ACTION_UPDATE_ROLE,
+          AdminAuditService.TARGET_ROLE,
+          id,
+          changes);
+    }
+    return toDto(saved);
+  }
+
+  private static String permissionNames(Role role) {
+    return role.permissions().stream()
+        .map(Permission::name)
+        .sorted()
+        .collect(Collectors.joining(", ", "[", "]"));
   }
 
   /**
@@ -103,6 +147,13 @@ public class RoleService {
           HttpStatus.CONFLICT, "O cargo possui permissões; remova-as antes de excluí-lo.");
     }
     roleRepository.delete(role);
+    adminAuditService.record(
+        actingUserId,
+        null,
+        AdminAuditService.ACTION_DELETE_ROLE,
+        AdminAuditService.TARGET_ROLE,
+        id,
+        new AuditChanges().text("name", role.name(), null).build());
   }
 
   private RoleDto toDto(Role role) {

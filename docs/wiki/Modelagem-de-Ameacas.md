@@ -107,7 +107,7 @@ A tabela acima registra o estado da revisão de 2026-10-11, que é o do JSON ver
 | --- | --- | --- |
 | 3 | Mitigated | O login recusa conta cujo identificador do Google difere do cadastrado e conta desativada (`UserService`) |
 | 4, 5 e 8 | Mitigated | A autorização por setor é conferida no service em toda leitura, escrita e exportação, com testes negativos entre perfis e setores (`AccessControlE2ETest`, `ViewPermissionE2ETest`, `SectorMembersE2ETest`) |
-| 6 | Mitigated | Auditoria de cada ação sobre itens (`im_item_audit`) e de cada exportação ou envio, inclusive os recusados (`im_inventory_audit`) |
+| 6 | Mitigated | Auditoria de cada ação sobre itens (`im_item_audit`), de cada exportação ou envio, inclusive os recusados, e dos atos sobre inventário e itens (`im_inventory_audit`), e dos atos administrativos: setor, cargo, sala, alocação, papel de administrador e ativação de usuário (`im_admin_audit`, na mesma transação do ato). Cada linha leva o papel de quem agiu (`AdminAuditE2ETest`) |
 | 11 | Mitigated | O e-mail de destino só aceita o domínio permitido, com limite de envios e auditoria (`SheetShareE2ETest`) |
 | 12 | Mitigated | No máximo 10 envios por hora por usuário |
 | 14 | Mitigated | `POST /auth/logout` revoga a sessão no servidor; o JWT dura 8 horas e carrega `jti` e versão de sessão (`SessionRevocationE2ETest`) |

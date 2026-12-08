@@ -1,5 +1,6 @@
 package clp.inventory.model;
 
+import clp.inventory.utils.ActorRole;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import org.hibernate.annotations.CreationTimestamp;
@@ -32,6 +33,11 @@ public class ItemAudit {
   @ManyToOne
   @JoinColumn(name = "id_actor_sector")
   private Sector actorSector;
+
+  // ADMIN ou MEMBER, no momento do ato; nulo nas linhas anteriores ao registro do papel. O
+  // administrador não pertence a um setor, então actorSector fica nulo para ele.
+  @Column(name = "actor_role", length = 20)
+  private String actorRole;
 
   @ManyToOne
   @JoinColumn(name = "id_target_sector")
@@ -77,6 +83,7 @@ public class ItemAudit {
     this.inventory = inventory;
     this.actorUser = actorUser;
     this.actorSector = actorSector;
+    this.actorRole = ActorRole.of(actorUser);
     this.targetSector = targetSector;
     this.eventType = eventType;
     this.status = status;
@@ -120,6 +127,10 @@ public class ItemAudit {
 
   public Sector actorSector() {
     return actorSector;
+  }
+
+  public String actorRole() {
+    return actorRole;
   }
 
   public Sector targetSector() {
