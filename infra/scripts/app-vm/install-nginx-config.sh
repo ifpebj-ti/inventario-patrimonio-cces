@@ -45,6 +45,12 @@ done
 for cidr in ${LB_CIDR:-}; do
   [[ "$cidr" =~ $cidr_re ]] || die "CIDR do LB invalido: $cidr"
 done
+# LOAD_TEST_CIDRS e opcional e temporario (ADR 0015): libera do limite da API o IP que roda o teste de
+# carga. So enderecos unicos (/32), para uma faixa nunca ficar sem limite.
+host_re='^[0-9]{1,3}(\.[0-9]{1,3}){3}/32$'
+for cidr in ${LOAD_TEST_CIDRS:-}; do
+  [[ "$cidr" =~ $host_re ]] || die "LOAD_TEST_CIDRS aceita somente /32: $cidr"
+done
 
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
@@ -92,6 +98,23 @@ fi
   done
   echo "deny all;"
 } > "$stage/generated/lb-allowlist.conf"
+
+{
+  echo "# Gerado por install-nginx-config.sh. Nao edite."
+  echo 'geo $load_test_exempt {'
+  echo "    default 0;"
+  for cidr in ${LOAD_TEST_CIDRS:-}; do
+    echo "    ${cidr} 1;"
+  done
+  echo "}"
+  echo 'map $load_test_exempt $api_limit_key {'
+  echo '    0 $binary_remote_addr;'
+  echo '    1 "";'
+  echo "}"
+} > "$stage/generated/load-test.conf"
+if [ -n "${LOAD_TEST_CIDRS:-}" ]; then
+  log "AVISO: limite da API desligado para ${LOAD_TEST_CIDRS}; remova ao fim do teste de carga."
+fi
 
 cat > "$stage/generated/upstreams.conf" <<EOF
 # Gerado por install-nginx-config.sh. Nao edite.
