@@ -815,7 +815,9 @@ Necessária **somente** para o cenário `estresse` do teste de carga. Os demais 
 2. Apagar a linha `LOAD_TEST_CIDRS` do `edge.env` e rodar `sudo /opt/inventarium-app/bin/install-nginx-config.sh /opt/inventarium-app/src/nginx`.
 3. Conferir: `terraform plan` sem mudanças e `infra/scripts/waf-test.sh <lb_public_ip> block all` sem falhas.
 
-**Limitações:** só aceita `/32`; a zona `api` do Nginx também atende o front e o Sonar, que ficam sem limite para esse endereço durante a janela.
+**Reload do Nginx:** o Nginx recusa o reload quando uma zona `limit_req` existente muda de chave, mesmo com `nginx -t` aprovado, e segue com a configuração antiga. O instalador confere se surgiram processos novos; se não, restaura o backup e termina com erro (o motivo está em `/var/log/nginx/error.log`). Para mudar a chave de uma zona, mude também o nome dela (a zona geral passou a se chamar `api_ip`).
+
+**Limitações:** só aceita `/32`; a zona geral (`api_ip`) do Nginx também atende o front e o Sonar, que ficam sem limite para esse endereço durante a janela.
 
 ## 5. Solução de problemas
 
