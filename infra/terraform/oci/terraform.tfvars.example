@@ -42,6 +42,7 @@ acme_email = "voce@exemplo.com"
 # lb_min_mbps           = 10                # banda minima (faixa gratuita, a confirmar no Cost Estimator)
 # lb_max_mbps           = 100
 # waf_mode              = "BLOCK"           # padrao (ADR 0014); "DETECTION" so registra e serve para voltar atras
+# waf_rate_limit_exempt_cidrs = []        # so durante o teste de carga, um /32 (runbook 4.19)
 # manage_edge_iam       = false             # true cria a policy para a VM trocar o certificado do LB
 #
 # O listener HTTPS so nasce depois do primeiro certificado enviado ao LB (docs/wiki/Deploy-em-Producao-OCI.md,

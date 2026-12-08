@@ -234,3 +234,14 @@ test("certificate rotation IAM: 'use' (never 'manage'), opt-in, reusing the VM d
 test("the observability ports map keeps the format that observability-compose.test.js parses", () => {
   assert.match(code("locals.tf"), /observability_stack_ports = \{[\s\S]*?\}/);
 });
+
+test("the WAF rate limit exemption is empty by default, single-address and never skips protection rules", () => {
+  const variable = block(code("variables.tf"), 'variable "waf_rate_limit_exempt_cidrs"');
+  assert.match(variable, /default\s*=\s*\[\]/);
+  assert.ok(variable.includes("/32$"), "a validacao exige /32");
+  const waf = code("waf.tf");
+  const rateLimit = block(waf, "request_rate_limiting");
+  assert.match(rateLimit, /!address_in\(connection\.source\.address/);
+  assert.match(rateLimit, /length\(var\.waf_rate_limit_exempt_cidrs\) > 0 \?/);
+  assert.doesNotMatch(block(waf, "request_protection {"), /waf_rate_limit_exempt_cidrs/);
+});
