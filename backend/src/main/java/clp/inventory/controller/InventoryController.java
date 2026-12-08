@@ -15,6 +15,7 @@ import clp.inventory.service.ItemService;
 import clp.inventory.utils.AuthenticationUtils;
 import clp.inventory.utils.Money;
 import clp.inventory.utils.RoomNames;
+import clp.inventory.utils.SpreadsheetCells;
 import clp.inventory.utils.UserIds;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -262,7 +263,7 @@ public class InventoryController {
   @Operation(
       summary = "Importar planilha CSV de itens",
       description =
-          "Importa os itens de uma planilha CSV para o inventário. Planilha CSV (UTF-8) com cabeçalho. Delimitador ponto e vírgula (também aceita vírgula ou tab). Colunas reconhecidas pelo nome do cabeçalho: código (obrigatória; também 'patrimônio', 'etiqueta', 'tombamento'), descrição, responsável, valor/preço (em reais, convertido para centavos), sala/local e observação. Exige administrador ou gestor do setor; o inventário não pode estar finalizado nem ter itens sem conferência (para reimportar, limpe com DELETE /inventory/clear-items, que mantém os itens que já têm histórico de validação). Linha que repete o código de um item que continua no inventário é recusada (\"Código já consta no inventário\"). Salas citadas que não existem no setor são criadas. Use antes POST /inventory/validate-sheet para conferir. A importação é tudo ou nada: a planilha inteira é validada (código obrigatório, até 30 caracteres e sem repetição na planilha; valor não negativo; sala com até 100 caracteres) e gravada numa transação só, com o inventário travado, então duas importações do mesmo inventário nunca se sobrepõem. Respostas: 201 se todos entraram, 400 se alguma linha é inválida (nada é gravado; failedItems traz as linhas com erro), 409 se o inventário tem itens sem conferência ou está finalizado. Atenção: os campos totalProcessed, successes, failures, successfulItems e failedItems têm uma quebra de linha no fim do nome (ex.: \"totalProcessed\\n\"), e é assim mesmo que a API os devolve.")
+          "Importa os itens de uma planilha CSV para o inventário. Planilha CSV (UTF-8) com cabeçalho. Delimitador ponto e vírgula (também aceita vírgula ou tab). Colunas reconhecidas pelo nome do cabeçalho: código (obrigatória; também 'patrimônio', 'etiqueta', 'tombamento'), descrição, responsável, valor/preço (em reais, convertido para centavos), sala/local e observação. Exige administrador ou gestor do setor; o inventário não pode estar finalizado nem ter itens sem conferência (para reimportar, limpe com DELETE /inventory/clear-items, que mantém os itens que já têm histórico de validação). Linha que repete o código de um item que continua no inventário é recusada (\"Código já consta no inventário\"). Salas citadas que não existem no setor são criadas. Use antes POST /inventory/validate-sheet para conferir. A importação é tudo ou nada: a planilha inteira é validada (código obrigatório, até 30 caracteres e sem repetição na planilha; valor não negativo; sala com até 100 caracteres; código e sala não podem começar com =, +, - ou @, que uma planilha leria como fórmula) e gravada numa transação só, com o inventário travado, então duas importações do mesmo inventário nunca se sobrepõem. Respostas: 201 se todos entraram, 400 se alguma linha é inválida (nada é gravado; failedItems traz as linhas com erro), 409 se o inventário tem itens sem conferência ou está finalizado. Atenção: os campos totalProcessed, successes, failures, successfulItems e failedItems têm uma quebra de linha no fim do nome (ex.: \"totalProcessed\\n\"), e é assim mesmo que a API os devolve.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "201",
@@ -611,6 +612,11 @@ public class InventoryController {
     return response;
   }
 
+  static final String FORMULA_START_CODE =
+      "Código não pode começar com =, +, - ou @ (seria lido como fórmula na planilha)";
+  static final String FORMULA_START_ROOM =
+      "Nome da sala não pode começar com =, +, - ou @ (seria lido como fórmula na planilha)";
+
   private ValidationResponse validateItems(
       List<Item> items, Map<Integer, String> priceErrors, Set<String> existingCodes) {
     List<ValidationError> errors = new ArrayList<>();
@@ -634,6 +640,14 @@ public class InventoryController {
       String room = RoomNames.display(item.locale());
       if (room != null && room.length() > RoomNames.MAX_LENGTH) {
         errosItem.add("Nome da sala não pode ter mais de " + RoomNames.MAX_LENGTH + " caracteres");
+      }
+
+      // Código e sala identificam o bem: não podem começar como fórmula de planilha (=, +, -, @).
+      if (SpreadsheetCells.startsWithFormulaTrigger(item.code())) {
+        errosItem.add(FORMULA_START_CODE);
+      }
+      if (SpreadsheetCells.startsWithFormulaTrigger(room)) {
+        errosItem.add(FORMULA_START_ROOM);
       }
 
       // O código é único no inventário: a segunda linha em diante com o mesmo código é recusada.
