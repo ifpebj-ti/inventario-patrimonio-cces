@@ -418,3 +418,57 @@ test('menu mostra no máximo cinco inventários ao abrir a listagem', async ({
     .click()
   await expect(menu.locator('a[href^="/inventory/"]')).toHaveCount(5)
 })
+
+test('novo inventário mostra o motivo (detail) e o código de ocorrência da API', async ({
+  page,
+}) => {
+  await setup(page, '', true)
+  const problem = (status: number, body: Record<string, unknown>) =>
+    page.route('http://127.0.0.1:18080/inventory/new-inventory', (route) => {
+      if (route.request().method() === 'OPTIONS') {
+        return route.fulfill({
+          status: 204,
+          headers: {
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+            'Access-Control-Allow-Methods': 'POST, OPTIONS',
+          },
+        })
+      }
+      return route.fulfill({
+        status,
+        contentType: 'application/problem+json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify(body),
+      })
+    })
+  const submit = async () => {
+    await page.getByRole('button', { name: /^Criar|^Salvar/ }).click()
+  }
+
+  await page
+    .getByRole('button', { name: 'Novo Inventário', exact: true })
+    .click()
+  await page.getByLabel('Nome do inventário').fill('Inventário de teste')
+  await pickOption(page.getByLabel('Setor responsável'), 'Patrimônio')
+  await page.getByLabel('Data prevista de finalização').click()
+  await page.locator('[role="gridcell"] button:not([disabled])').last().click()
+
+  await problem(400, {
+    status: 400,
+    detail: 'Inventory with name x already exists for this user',
+  })
+  await submit()
+  await expect(
+    page.getByText('Inventory with name x already exists for this user'),
+  ).toBeVisible()
+
+  await page.unroute('http://127.0.0.1:18080/inventory/new-inventory')
+  await problem(500, {
+    status: 500,
+    detail: 'Erro interno. Informe o código de ocorrência ao suporte.',
+    occurrenceId: 'a1b2c3d4e5f6',
+  })
+  await submit()
+  await expect(page.getByText(/Código: a1b2c3d4e5f6/)).toBeVisible()
+})

@@ -481,6 +481,16 @@ Para quem já tinha algo montado em cima da versão 1.x. **Mudança incompatíve
 - A migration 7.0 converte os dados: cada alocação recebe o perfil que o usuário tinha como cargo (sem perfil vira
   Consulta); quem era `ADMIN_ORGANIZATION` vira administrador (e as alocações dele viram Gestor de Setor).
 
+## Formato de erro (RFC 7807)
+
+Todo erro da API tem `Content-Type: application/problem+json` e os campos `status`, `title` e `detail`:
+
+- `400`: `detail` traz a mensagem de validação escrita pela API (ou "Requisição inválida." quando a causa é interna). Inclui paginação fora do limite: `page >= 0` e `1 <= pageSize <= 5000`.
+- `409`: conflito com o estado atual, por exemplo apagar o que tem histórico de validação.
+- `500`: `detail` é sempre "Erro interno. Informe o código de ocorrência ao suporte." e vem com `occurrenceId` (12 caracteres hexadecimais). O mesmo código está na linha de log do erro, que traz só a classe da exceção, a da causa raiz, o SQLSTATE e a rota, sem mensagem, SQL nem nome de constraint. A pilha completa só aparece com o log em `DEBUG`.
+
+O cliente deve decidir pelo status e mostrar `detail`; mostrar o `occurrenceId` no `500` ajuda o suporte. As respostas `401` do filtro de autenticação continuam em `{"error": "..."}`.
+
 ## O que ainda não existe (não contar com isso)
 
 - Histórico de quem alterou cargos e permissões, e permissões mais finas que as duas atuais.
@@ -509,3 +519,4 @@ Para quem já tinha algo montado em cima da versão 1.x. **Mudança incompatíve
 | 2.5 | 2026-11-20 | **Contrato:** o item ganha a situação `validationStatus` (`PENDENTE`, `VALIDADO`, `NAO_LOCALIZADO`; `isValid` continua e vale só para `VALIDADO`); entra `PATCH /item/{id}/not-found` (operador ou gestor, com motivo obrigatório, auditado como `MARKED_NOT_FOUND`); `POST /inventory/{id}/finalize` passa a exigir itens e nenhum `PENDENTE` e responde `422` (`message` e `pendingItems`) quando não pode; o gestor desfaz a marcação por `PATCH /item/{id}/validate` com `isValid` falso. Migration `14.0.xml` troca `is_valid` por `validation_status`. |
 | 2.6 | 2026-11-21 | **Contrato:** sessão revogável (FIN-08). O JWT passa de 24 h para 8 h e leva `jti` e `ver` (token sem eles é `401`); entra `POST /auth/logout` (`204`, encerra só a sessão do token; token encerrado dá `401` "Sessão encerrada"); desativar a conta e trocar/desligar a senha da conta de sistema encerram todas as sessões. Migration `15.0.xml` (`im_user.token_version` e `im_revoked_token`). |
 | 2.7 | 2026-11-21 | **Contrato:** item com histórico de validação (qualquer linha em `im_item_audit`) não é mais excluído (FIN-09): `delete-item` e `DELETE /inventory/{id}` dão `409` legível em vez de `500`; `DELETE /inventory/clear-items` remove só os itens sem histórico e responde `200` com `{ removed, kept, message }` (antes `204`); `POST /inventory/add-items` só recusa (`409`) enquanto houver item sem histórico e rejeita a linha que repete o código de um item que ficou (`400`, "Código já consta no inventário"); `POST /inventory/validate-sheet` com `inventoryId` aplica as mesmas regras. Erros do MVC e `ResponseStatusException` passam a sair como RFC 7807 (`application/problem+json`, motivo em `detail`). |
+| 2.8 | 2026-12-08 | **Contrato:** formato de erro único (FIN-10). Todo erro sai em RFC 7807 (`application/problem+json`, motivo em `detail`); erro inesperado é `500` com mensagem genérica e `occurrenceId`; texto de exceção de framework nunca é devolvido; um `IllegalArgumentException` que não é validação nossa vira `400` genérico. `GET /inventory/inventory-items` valida `page >= 0` e `1 <= pageSize <= 5000` (`400`). O corpo dos erros de `new-inventory`, `PUT /inventory/{id}`, `add-single-item`, `inventory-items`, `user-inventories` e dos PDFs deixa de ser texto puro ou vazio e passa a ser `problem+json`. |

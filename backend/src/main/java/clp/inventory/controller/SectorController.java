@@ -1,5 +1,6 @@
 package clp.inventory.controller;
 
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.dto.AllocateMembersDto;
 import clp.inventory.dto.SectorDto;
 import clp.inventory.dto.UserDto;
@@ -60,7 +61,7 @@ public class SectorController {
     try {
       Sector created = sectorService.createSector(dto, actingUserId(request));
       return ResponseEntity.status(HttpStatus.CREATED).body(toDto(created));
-    } catch (IllegalArgumentException e) {
+    } catch (InvalidInputException e) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
     }
   }
@@ -120,7 +121,7 @@ public class SectorController {
       return ResponseEntity.ok(toDto(sectorService.updateSector(id, dto, actingUserId(request))));
     } catch (NoSuchElementException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
-    } catch (IllegalArgumentException e) {
+    } catch (InvalidInputException e) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
     }
   }
@@ -267,7 +268,7 @@ public class SectorController {
       return ResponseEntity.ok(members);
     } catch (NoSuchElementException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
-    } catch (IllegalArgumentException e) {
+    } catch (InvalidInputException e) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
     }
   }

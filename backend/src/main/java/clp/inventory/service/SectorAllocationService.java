@@ -1,5 +1,6 @@
 package clp.inventory.service;
 
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.model.Role;
 import clp.inventory.model.Sector;
 import clp.inventory.model.SectorAllocation;
@@ -53,12 +54,12 @@ public class SectorAllocationService {
             .findById(sectorId)
             .orElseThrow(() -> new NoSuchElementException("Sector not found with id: " + sectorId));
     if (roleId == null) {
-      throw new IllegalArgumentException("Selecione o cargo do usuário no setor.");
+      throw new InvalidInputException("Selecione o cargo do usuário no setor.");
     }
     Role role =
         roleRepository
             .findById(roleId)
-            .orElseThrow(() -> new IllegalArgumentException("Role not found with id: " + roleId));
+            .orElseThrow(() -> new InvalidInputException("Role not found with id: " + roleId));
     authorizationService.requireCanAllocate(actingUserId, sectorId, user, role);
     upsert(user, sector, role);
     return user;
@@ -78,21 +79,21 @@ public class SectorAllocationService {
             .findById(sectorId)
             .orElseThrow(() -> new NoSuchElementException("Sector not found with id: " + sectorId));
     if (userIds == null || userIds.isEmpty()) {
-      throw new IllegalArgumentException("Selecione ao menos um usuário.");
+      throw new InvalidInputException("Selecione ao menos um usuário.");
     }
     if (userIds.size() > MAX_BATCH) {
-      throw new IllegalArgumentException("Selecione no máximo " + MAX_BATCH + " usuários por vez.");
+      throw new InvalidInputException("Selecione no máximo " + MAX_BATCH + " usuários por vez.");
     }
     if (userIds.contains(null) || new HashSet<>(userIds).size() != userIds.size()) {
-      throw new IllegalArgumentException("A lista de usuários tem itens vazios ou repetidos.");
+      throw new InvalidInputException("A lista de usuários tem itens vazios ou repetidos.");
     }
     if (roleId == null) {
-      throw new IllegalArgumentException("Selecione o cargo dos usuários no setor.");
+      throw new InvalidInputException("Selecione o cargo dos usuários no setor.");
     }
     Role role =
         roleRepository
             .findById(roleId)
-            .orElseThrow(() -> new IllegalArgumentException("Role not found with id: " + roleId));
+            .orElseThrow(() -> new InvalidInputException("Role not found with id: " + roleId));
     for (Long userId : userIds) {
       User user = findAllocatableUser(userId);
       authorizationService.requireCanAllocate(actingUserId, sectorId, user, role);

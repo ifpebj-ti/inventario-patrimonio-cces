@@ -1,5 +1,6 @@
 package clp.inventory.service;
 
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.dto.SectorDto;
 import clp.inventory.model.Sector;
 import clp.inventory.repository.InventoryRepository;
@@ -139,19 +140,19 @@ public class SectorService {
         .orElseThrow(() -> new NoSuchElementException("Sector not found with id: " + id));
   }
 
-  private IllegalArgumentException duplicateName(String name) {
-    return new IllegalArgumentException("Sector with name '" + name + "' already exists");
+  private InvalidInputException duplicateName(String name) {
+    return new InvalidInputException("Sector with name '" + name + "' already exists");
   }
 
   private void validateFields(SectorDto dto) {
     if (dto.name() == null || dto.name().trim().isEmpty()) {
-      throw new IllegalArgumentException("Sector name cannot be null or empty");
+      throw new InvalidInputException("Sector name cannot be null or empty");
     }
     if (dto.name().trim().length() > 255) {
-      throw new IllegalArgumentException("Sector name cannot exceed 255 characters");
+      throw new InvalidInputException("Sector name cannot exceed 255 characters");
     }
     if (dto.code() != null && dto.code().length() > 100) {
-      throw new IllegalArgumentException("Sector code cannot exceed 100 characters");
+      throw new InvalidInputException("Sector code cannot exceed 100 characters");
     }
   }
 }

@@ -79,10 +79,17 @@ export const NewInventoryModal = ({
       onInventoryCreated()
       onClose()
     } catch (error) {
-      // Extrai a mensagem de erro da resposta da API ou usa uma mensagem padrão.
-      const axiosError = error as { response?: { data?: { message?: string } } }
+      // A API responde erro em RFC 7807: o motivo vem em "detail" e, no erro interno, o código
+      // de ocorrência vem em "occurrenceId" (é o que o suporte usa para achar o erro no log).
+      const axiosError = error as {
+        response?: { data?: { detail?: string; occurrenceId?: string } }
+      }
+      const problem = axiosError?.response?.data
+      const reason = problem?.detail || 'Erro ao criar inventário.'
       toast.error(
-        axiosError?.response?.data?.message || 'Erro ao criar inventário.',
+        problem?.occurrenceId
+          ? `${reason} Código: ${problem.occurrenceId}`
+          : reason,
       )
     }
   }

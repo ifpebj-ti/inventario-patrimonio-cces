@@ -1,5 +1,6 @@
 package clp.inventory.service;
 
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.dto.RoleDto;
 import clp.inventory.dto.RoleRequest;
 import clp.inventory.model.Permission;
@@ -61,7 +62,7 @@ public class RoleService {
     String name = validName(request);
     String description = validDescription(request);
     if (roleRepository.existsByName(name)) {
-      throw new IllegalArgumentException("Já existe um cargo com o nome '" + name + "'.");
+      throw new InvalidInputException("Já existe um cargo com o nome '" + name + "'.");
     }
     Role role = new Role(name, description);
     role.setPermissions(resolvePermissions(request));
@@ -75,7 +76,7 @@ public class RoleService {
     String name = validName(request);
     String description = validDescription(request);
     if (roleRepository.existsByNameAndIdNot(name, id)) {
-      throw new IllegalArgumentException("Já existe um cargo com o nome '" + name + "'.");
+      throw new InvalidInputException("Já existe um cargo com o nome '" + name + "'.");
     }
     role.setName(name);
     role.setDescription(description);
@@ -120,12 +121,11 @@ public class RoleService {
 
   private String validName(RoleRequest request) {
     if (request == null || request.name() == null || request.name().trim().isEmpty()) {
-      throw new IllegalArgumentException("Informe o nome do cargo.");
+      throw new InvalidInputException("Informe o nome do cargo.");
     }
     String name = request.name().trim();
     if (name.length() > MAX_NAME) {
-      throw new IllegalArgumentException(
-          "O nome do cargo pode ter até " + MAX_NAME + " caracteres.");
+      throw new InvalidInputException("O nome do cargo pode ter até " + MAX_NAME + " caracteres.");
     }
     return name;
   }
@@ -133,7 +133,7 @@ public class RoleService {
   private String validDescription(RoleRequest request) {
     String description = request.description() == null ? null : request.description().trim();
     if (description != null && description.length() > MAX_DESCRIPTION) {
-      throw new IllegalArgumentException(
+      throw new InvalidInputException(
           "A descrição do cargo pode ter até " + MAX_DESCRIPTION + " caracteres.");
     }
     return description == null || description.isEmpty() ? null : description;
@@ -143,7 +143,7 @@ public class RoleService {
     Set<Long> ids = request.permissionIds() == null ? Set.of() : request.permissionIds();
     List<Permission> found = permissionRepository.findAllById(ids);
     if (found.size() != ids.size()) {
-      throw new IllegalArgumentException("Alguma das permissões informadas não existe.");
+      throw new InvalidInputException("Alguma das permissões informadas não existe.");
     }
     Set<Permission> permissions = new HashSet<>(found);
     // As permissões de gestão incluem a Consulta (quem altera precisa enxergar): ela entra junto,
