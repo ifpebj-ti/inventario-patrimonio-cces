@@ -350,14 +350,16 @@ test("Swagger UI and the OpenAPI contract are restricted to the admin allowlist"
   assert.match(location[1], /proxy_pass http:\/\/127\.0\.0\.1:8080;/);
 });
 
-test("the proxy snippet hides the upstream X-Powered-By header", () => {
-  assert.match(stripComments(read("snippets", "proxy.conf")), /proxy_hide_header\s+X-Powered-By;/);
+test("the front hides X-Powered-By without discarding the server-level hidden headers of other vhosts", () => {
+  // Um proxy_hide_header dentro do location (via include) anula TODOS os definidos no server.
+  assert.doesNotMatch(stripComments(read("snippets", "proxy.conf")), /proxy_hide_header/);
+  assert.match(stripComments(read("sites-tls", "20-front.conf")), /proxy_hide_header\s+X-Powered-By;/);
 });
 
 test("the load test exemption only affects the general API limit and is empty by default", () => {
   const hardening = stripComments(read("conf.d", "00-hardening.conf"));
   assert.match(hardening, /include \/etc\/nginx\/inventarium\/generated\/load-test\.conf;/);
-  assert.match(hardening, /limit_req_zone \$api_limit_key zone=api:/);
+  assert.match(hardening, /limit_req_zone \$api_limit_key zone=api_ip:/);
   for (const zone of ["auth", "webhook", "grafana_login", "grafana"]) {
     assert.ok(hardening.includes("limit_req_zone $binary_remote_addr zone=" + zone + ":"), zone);
   }
