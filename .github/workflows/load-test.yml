@@ -1,0 +1,75 @@
+name: Load test (smoke)
+
+# Valida os scripts k6 contra um stack EFEMERO (docker compose) dentro do runner. Nada aqui encosta em
+# producao: os cenarios de carga em producao sao disparados a mao, em janela combinada.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "tests/load/**"
+      - ".github/workflows/load-test.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: k6 smoke (ephemeral stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Generate throwaway credentials
+        run: |
+          # Valores descartaveis, validos so neste runner. Nenhum segredo real e usado.
+          db="$(openssl rand -hex 16)"
+          {
+            echo "SECURITY_TOKEN_SECRET=$(openssl rand -hex 32)"
+            echo "TEST_MANAGER_PASSWORD=$(openssl rand -hex 16)"
+            echo "GOOGLE_OAUTH_CLIENT_ID=load-test.apps.googleusercontent.com"
+            echo "POSTGRES_PASSWORD=${db}"
+            echo "SPRING_DATASOURCE_PASSWORD=${db}"
+          } > .env.load
+          while IFS='=' read -r _ value; do echo "::add-mask::${value}"; done < .env.load
+          cat .env.load >> "${GITHUB_ENV}"
+
+      - name: Start application stack
+        run: docker compose --env-file .env.load up -d --build --wait inventarium-back
+
+      - name: Prepare data, run smoke and clean up
+        run: |
+          export SENHA_GESTOR="${TEST_MANAGER_PASSWORD}"
+          id="$(node tests/load/dados.mjs preparar http://localhost:8080 200 | sed -n 's/^INVENTARIO_ID=//p')"
+          K6_DOCKER_ARGS="--network host" RESULTADOS_DIR="${PWD}/resultados" \
+            bash tests/load/run.sh smoke http://localhost:8080 "${id}"
+          node tests/load/dados.mjs limpar http://localhost:8080 "${id}"
+
+      - name: Summarize
+        if: always() && hashFiles('resultados/*.json') != ''
+        run: node .github/scripts/load/resumo-k6.js resultados >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload k6 results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: k6-smoke
+          path: resultados
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Tear down stack
+        if: always()
+        run: docker compose --env-file .env.load down -v
