@@ -80,7 +80,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
    * deadlock): é conflito com o estado atual, a pessoa tenta de novo, e não erro interno.
    */
   @ExceptionHandler(ConcurrencyFailureException.class)
-  public ProblemDetail handleConcurrencyFailure(ConcurrencyFailureException e) {
+  public ProblemDetail handleConcurrencyFailure() {
     ProblemDetail problem =
         ProblemDetail.forStatusAndDetail(
             HttpStatus.CONFLICT,

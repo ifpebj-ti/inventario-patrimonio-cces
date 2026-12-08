@@ -237,8 +237,6 @@ class ItemNotesConcurrencyE2ETest {
     for (int i = 0; i < 51; i++) {
       tooMany.add(Map.of("content", "n" + i));
     }
-    Map<String, Object> noContent = new HashMap<>();
-    noContent.put("id", 1);
     List<Object> nullContent = new ArrayList<>();
     nullContent.add(new HashMap<>(Map.of("id", 1)));
 
