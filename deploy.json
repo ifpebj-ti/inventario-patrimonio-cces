@@ -1,1 +1,6 @@
-{"schemaVersion":1,"label":"deploy","message":"v8.6.4 ok","color":"brightgreen"}
+{
+  "schemaVersion": 1,
+  "label": "deploy",
+  "message": "v8.6.5 ok",
+  "color": "brightgreen"
+}
