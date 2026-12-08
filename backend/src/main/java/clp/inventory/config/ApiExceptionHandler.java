@@ -54,7 +54,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
    * cliente só fica sabendo que a requisição foi recusada.
    */
   @ExceptionHandler(IllegalArgumentException.class)
-  public ProblemDetail handleIllegalArgument(IllegalArgumentException e) {
+  public ProblemDetail handleIllegalArgument() {
     return badRequest(GENERIC_BAD_REQUEST);
   }
 

@@ -61,9 +61,7 @@ class ApiExceptionHandlerTest {
 
   @Test
   void plainIllegalArgumentNeverLeaksItsMessage() {
-    var problem =
-        handler.handleIllegalArgument(
-            new IllegalArgumentException("Page index must not be less than zero"));
+    var problem = handler.handleIllegalArgument();
 
     assertThat(problem.getStatus()).isEqualTo(400);
     assertThat(problem.getDetail()).isEqualTo(ApiExceptionHandler.GENERIC_BAD_REQUEST);

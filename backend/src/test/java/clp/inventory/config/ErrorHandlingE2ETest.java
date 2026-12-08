@@ -119,7 +119,7 @@ class ErrorHandlingE2ETest {
 
     @PostMapping("/body")
     String body(@RequestBody Map<String, Object> body) {
-      return "ok";
+      return "ok " + body.size();
     }
 
     /** Erro real do banco passando pelo Hibernate (que costuma logar o SQL e a mensagem). */
