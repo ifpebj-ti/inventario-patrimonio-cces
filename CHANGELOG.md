@@ -6,6 +6,10 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 ## [Unreleased]
 
+### Added
+
+- Testes de carga com k6 em `tests/load/` (cenários smoke, baixa, média, pico e estresse) e workflow que roda o smoke em stack efêmero.
+
 ### Security
 
 - Alertas do Code Scanning tratados: sanitização do corpo do PR, OpenTelemetry 1.67.0 (CVE-2026-118259), `cookie` 0.7.2 (CVE-2024-47764) e cabeçalho `X-Powered-By` escondido no Nginx (exige `deploy-nginx.sh`). Justificativas dos demais no Guia de Segurança e Privacidade.
