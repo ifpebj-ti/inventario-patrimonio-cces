@@ -252,7 +252,7 @@ public class ItemController {
   @Operation(
       summary = "Exportar planilha do inventário",
       description =
-          "Baixa o patrimônio do inventário em Excel (patrimonio.xlsx). A planilha traz o responsável e o valor de todos os bens: exige administrador ou gestor do setor do inventário (a Consulta e o operador não exportam). Cada exportação fica na auditoria.")
+          "Baixa o patrimônio do inventário em Excel (patrimonio.xlsx). A planilha traz o responsável e o valor de todos os bens: exige administrador ou gestor do setor do inventário (a Consulta e o operador não exportam). Texto que começa com =, +, - ou @ sai com um apóstrofo na frente, para a planilha não o ler como fórmula. Cada exportação fica na auditoria.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",

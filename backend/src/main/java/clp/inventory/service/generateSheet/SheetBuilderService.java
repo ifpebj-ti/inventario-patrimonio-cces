@@ -2,6 +2,7 @@ package clp.inventory.service.generateSheet;
 
 import clp.inventory.model.Item;
 import clp.inventory.repository.ItemRepository;
+import clp.inventory.utils.SpreadsheetCells;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -60,21 +61,26 @@ public class SheetBuilderService {
 
       for (Item item : itemsPage) {
         Row row = sheet.createRow(rowNum++);
-        row.createCell(0).setCellValue(item.code());
-        row.createCell(1).setCellValue(item.description());
-        row.createCell(2).setCellValue(item.responsible());
+        row.createCell(0).setCellValue(SpreadsheetCells.neutralize(item.code()));
+        row.createCell(1).setCellValue(SpreadsheetCells.neutralize(item.description()));
+        row.createCell(2).setCellValue(SpreadsheetCells.neutralize(item.responsible()));
         row.createCell(3)
             .setCellValue(
                 new BigDecimal(item.price())
                     .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP)
                     .toString());
-        row.createCell(4).setCellValue(item.locale());
+        row.createCell(4).setCellValue(SpreadsheetCells.neutralize(item.locale()));
         if (item.observations() == null || item.observations().isEmpty()) {
           row.createCell(5).setCellValue("");
         } else {
-          row.createCell(5).setCellValue(item.observations().getFirst().content());
+          row.createCell(5)
+              .setCellValue(SpreadsheetCells.neutralize(item.observations().getFirst().content()));
         }
-        row.createCell(6).setCellValue(item.foundRoom() != null ? item.foundRoom().name() : "");
+        row.createCell(6)
+            .setCellValue(
+                item.foundRoom() != null
+                    ? SpreadsheetCells.neutralize(item.foundRoom().name())
+                    : "");
         row.createCell(7).setCellValue(item.divergent() ? "Sim" : "Não");
       }
 
