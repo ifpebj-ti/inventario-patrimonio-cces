@@ -800,6 +800,23 @@ Para um falso positivo do WAF não é preciso nada disso: basta o modo detecçã
 
 **Limitações conhecidas:** o trecho entre o LB e o Nginx é HTTP simples na rede privada; o certificado visto pelo navegador é o guardado no LB, então uma falha do `push-lb-certificate.sh` pode deixá-lo vencer mesmo com o da VM em dia (o alerta de certificado do teste externo cobre isso); o limite do WAF é de 1800 requisições por minuto por IP, o que afeta testes de carga feitos de um único IP.
 
+### 4.19 Exceção temporária de limite para o teste de carga (ADR 0015)
+
+Necessária **somente** para o cenário `estresse` do teste de carga. Os demais rodam com a proteção ligada.
+
+**Ligar** (`<ip>` é o endereço público de quem vai disparar o teste, por exemplo o de `https://checkip.amazonaws.com`):
+
+1. No `terraform.tfvars`: `waf_rate_limit_exempt_cidrs = ["<ip>/32"]`; `terraform plan` deve mostrar **só** a política do WAF alterada; aplicar.
+2. Na VM da aplicação, acrescentar `LOAD_TEST_CIDRS="<ip>/32"` ao `/etc/inventarium/edge.env` e rodar `deploy-nginx.sh`. O instalador avisa que há endereço liberado.
+
+**Desligar, na mesma janela:**
+
+1. `waf_rate_limit_exempt_cidrs = []` (ou remover a linha) e `terraform apply`.
+2. Apagar a linha `LOAD_TEST_CIDRS` do `edge.env` e rodar `sudo /opt/inventarium-app/bin/install-nginx-config.sh /opt/inventarium-app/src/nginx`.
+3. Conferir: `terraform plan` sem mudanças e `infra/scripts/waf-test.sh <lb_public_ip> block all` sem falhas.
+
+**Limitações:** só aceita `/32`; a zona `api` do Nginx também atende o front e o Sonar, que ficam sem limite para esse endereço durante a janela.
+
 ## 5. Solução de problemas
 
 | Sintoma | Causa provável | O que fazer |
