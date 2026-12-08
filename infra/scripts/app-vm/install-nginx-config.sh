@@ -99,6 +99,8 @@ fi
   echo "deny all;"
 } > "$stage/generated/lb-allowlist.conf"
 
+# Os $ abaixo sao variaveis do Nginx, que precisam ir literais para o arquivo.
+# shellcheck disable=SC2016
 {
   echo "# Gerado por install-nginx-config.sh. Nao edite."
   echo 'geo $load_test_exempt {'
