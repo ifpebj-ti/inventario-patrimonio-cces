@@ -14,6 +14,7 @@ import clp.inventory.repository.InventoryRepository;
 import clp.inventory.repository.ItemRepository;
 import clp.inventory.repository.SectorRepository;
 import clp.inventory.utils.RoomNames;
+import clp.inventory.utils.SpreadsheetCells;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
@@ -512,6 +513,15 @@ public class InventoryService {
     Inventory inventory = requireItemStructureChange(inventoryId, userId);
     if (request.code() == null || request.code().isBlank()) {
       throw new InvalidInputException("Item code cannot be null or empty");
+    }
+    if (SpreadsheetCells.startsWithFormulaTrigger(request.code())) {
+      throw new InvalidInputException(
+          "O código não pode começar com =, +, - ou @ (seria lido como fórmula na planilha).");
+    }
+    if (SpreadsheetCells.startsWithFormulaTrigger(RoomNames.display(request.locale()))) {
+      throw new InvalidInputException(
+          "O nome da sala não pode começar com =, +, - ou @ (seria lido como fórmula na"
+              + " planilha).");
     }
     Item item = request.toNewItem();
     if (itemRepository.existsByInventory_IdAndCode(inventoryId, item.code())) {

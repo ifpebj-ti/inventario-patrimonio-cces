@@ -11,23 +11,32 @@ import static org.mockito.Mockito.verify;
 import clp.inventory.model.Inventory;
 import clp.inventory.model.InventoryAudit;
 import clp.inventory.model.Item;
+import clp.inventory.model.Observation;
+import clp.inventory.model.Room;
 import clp.inventory.model.Sector;
 import clp.inventory.model.User;
 import clp.inventory.repository.InventoryAuditRepository;
 import clp.inventory.repository.InventoryRepository;
+import clp.inventory.repository.RoomRepository;
 import clp.inventory.repository.SectorRepository;
 import clp.inventory.service.EmailDeliveryException;
 import clp.inventory.service.EmailService;
 import clp.inventory.service.InventoryAuditService;
 import clp.inventory.testsupport.TestAccess;
+import clp.inventory.utils.SpreadsheetCells;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
+import java.io.ByteArrayInputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -76,6 +85,7 @@ class SheetShareE2ETest {
   @Autowired TestRestTemplate restTemplate;
   @Autowired TestAccess access;
   @Autowired SectorRepository sectorRepository;
+  @Autowired RoomRepository roomRepository;
   @Autowired InventoryRepository inventoryRepository;
   @Autowired InventoryAuditRepository inventoryAuditRepository;
 
@@ -141,6 +151,66 @@ class SheetShareE2ETest {
   }
 
   // ---- permissão ----
+
+  @Test
+  void exportNeutralizaTextoQueComecaComoFormula() throws Exception {
+    Sector sector = sector();
+    User manager = user(TestAccess.MANAGER, sector);
+    Inventory inventory =
+        new Inventory(
+            "Inv " + System.nanoTime(), "", LocalDate.now().plusDays(30), manager, sector);
+    Room evilRoom = roomRepository.save(new Room(sector, "+SOMA(1;2)", "+soma(1;2)"));
+    Room evilFound = roomRepository.save(new Room(sector, "=cmd", "=cmd"));
+    Item evil =
+        new Item(
+            "=HYPERLINK(\"http://evil\";\"x\")", "", "=cmd|' /C calc'!A0", 1000, null, "@SUM(1)");
+    evil.setRoom(evilRoom);
+    evil.setFoundRoom(evilFound);
+    evil.addObservation(new Observation("-1+1"));
+    inventory.addItem(evil);
+    Item plain = new Item("P-OK", "", "Mesa a=b", 2500, null, "Maria");
+    plain.setRoom(roomRepository.save(new Room(sector, "Sala 101", "sala 101")));
+    inventory.addItem(plain);
+    inventory = inventoryRepository.save(inventory);
+
+    var response =
+        restTemplate.exchange(
+            "/item/export-sheet?inventoryId=" + inventory.id(),
+            HttpMethod.GET,
+            new HttpEntity<>(null, headers(manager)),
+            byte[].class);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    try (var workbook = new XSSFWorkbook(new ByteArrayInputStream(response.getBody()))) {
+      var sheet = workbook.getSheetAt(0);
+      Map<String, Row> rows = new HashMap<>();
+      for (Row row : sheet) {
+        rows.put(row.getCell(0).getStringCellValue(), row);
+      }
+      // Nenhuma célula de texto da planilha começa como fórmula.
+      for (Row row : sheet) {
+        for (Cell cell : row) {
+          if (cell.getCellType() == CellType.STRING) {
+            assertThat(SpreadsheetCells.startsWithFormulaTrigger(cell.getStringCellValue()))
+                .as("célula %s", cell.getAddress())
+                .isFalse();
+          }
+          assertThat(cell.getCellType()).isNotEqualTo(CellType.FORMULA);
+        }
+      }
+      Row neutralized = rows.get("'=HYPERLINK(\"http://evil\";\"x\")");
+      assertThat(neutralized).isNotNull();
+      assertThat(neutralized.getCell(1).getStringCellValue()).isEqualTo("'=cmd|' /C calc'!A0");
+      assertThat(neutralized.getCell(2).getStringCellValue()).isEqualTo("'@SUM(1)");
+      assertThat(neutralized.getCell(4).getStringCellValue()).isEqualTo("'+SOMA(1;2)");
+      assertThat(neutralized.getCell(5).getStringCellValue()).isEqualTo("'-1+1");
+      assertThat(neutralized.getCell(6).getStringCellValue()).isEqualTo("'=cmd");
+      // Texto comum não muda.
+      Row ok = rows.get("P-OK");
+      assertThat(ok.getCell(1).getStringCellValue()).isEqualTo("Mesa a=b");
+      assertThat(ok.getCell(4).getStringCellValue()).isEqualTo("Sala 101");
+    }
+  }
 
   @Test
   void exportSheet_somenteAdministradorEGestorDoSetor() {

@@ -250,6 +250,66 @@ class InventoryItemsE2ETest {
   }
 
   @Test
+  void importaCsvComCodigoOuSalaQueComecamComoFormulaRecusaAPlanilhaENadaEImportado() {
+    long[] s = setup();
+    String csv =
+        HEADER
+            + "=1+1;Item;Eu;1,00;Sala A;\n"
+            + "+SOMA(1,2);Item;Eu;1,00;Sala A;\n"
+            + "-1;Item;Eu;1,00;Sala A;\n"
+            + "@A1;Item;Eu;1,00;Sala A;\n"
+            + "OK-1;Item;Eu;1,00;=cmd;\n"
+            + "OK-2;Item;Eu;1,00;Sala A;\n";
+
+    var validate = postCsv("/inventory/validate-sheet", s[0], "itens.csv", csv);
+    var imported = importCsv(s[0], s[2], csv);
+
+    assertThat(validate.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    String errors = validate.getBody().get("errors").toString();
+    assertThat(errors).contains("line=2", "line=3", "line=4", "line=5", "line=6");
+    assertThat(errors).contains("Código não pode começar com", "Nome da sala não pode começar com");
+    assertThat(errors).doesNotContain("line=7");
+    assertThat(imported.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(listItems(s[0], s[2]).getBody()).isEmpty();
+  }
+
+  @Test
+  void importaCsvAceitaTextoLivreComFormulaENeutralizaSoNaSaida() {
+    long[] s = setup();
+    String csv =
+        HEADER
+            + "FRM-1;=HYPERLINK(1);=cmd;1,00;Sala A;+SOMA(1,2)\n"
+            + "FRM-2;a=b;Eu-Mesmo;1,00;Sala-B;10-20\n";
+
+    assertThat(postCsv("/inventory/validate-sheet", s[0], "itens.csv", csv).getStatusCode())
+        .isEqualTo(HttpStatus.OK);
+    assertThat(importCsv(s[0], s[2], csv).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    assertThat(listItems(s[0], s[2]).getBody()).hasSize(2);
+  }
+
+  @Test
+  void itemAvulsoComCodigoOuSalaQueComecamComoFormulaDevolve400() {
+    long[] s = setup();
+    String url = "/inventory/add-single-item?inventoryId=" + s[2];
+
+    for (String[] bad : new String[][] {{"=1+1", "Sala"}, {"OK-" + System.nanoTime(), "@sala"}}) {
+      var item = new HashMap<String, Object>();
+      item.put("code", bad[0]);
+      item.put("name", "Mesa");
+      item.put("price", "10,00");
+      item.put("locale", bad[1]);
+      var response =
+          restTemplate.exchange(
+              url, HttpMethod.POST, new HttpEntity<>(item, authHeaders(s[0])), String.class);
+      assertThat(response.getStatusCode())
+          .as(bad[0] + "/" + bad[1])
+          .isEqualTo(HttpStatus.BAD_REQUEST);
+      assertThat(response.getBody()).contains("começar com");
+    }
+    assertThat(listItems(s[0], s[2]).getBody()).isEmpty();
+  }
+
+  @Test
   void validaPlanilhaComCodigoRepetidoDevolveErroNaLinhaRepetida() {
     long[] s = setup();
     String csv = HEADER + "DUP-1;Item;Eu;1,00;Sala;\nDUP-1;Item de novo;Eu;1,00;Sala;\n";
