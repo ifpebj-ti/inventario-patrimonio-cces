@@ -114,3 +114,9 @@ function prBody({ issue, release }) {
     }),
   ].join("\n");
 }
+
+test("removes HTML comments that only appear after the first removal", () => {
+  const { stripHtmlComments } = require("./pr-body");
+
+  assert.equal(stripHtmlComments("antes <!<!-- a -->-- b --> depois"), "antes  depois");
+});
