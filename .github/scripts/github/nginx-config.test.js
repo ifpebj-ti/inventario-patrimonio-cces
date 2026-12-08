@@ -323,6 +323,7 @@ test("generated files are examples only: real allowlist and upstreams are never 
   assert.deepEqual(examples.sort(), [
     "admin-allowlist.conf",
     "lb-allowlist.conf",
+    "load-test.conf",
     "real-ip.conf",
     "upstreams.conf",
   ]);
@@ -351,4 +352,22 @@ test("Swagger UI and the OpenAPI contract are restricted to the admin allowlist"
 
 test("the proxy snippet hides the upstream X-Powered-By header", () => {
   assert.match(stripComments(read("snippets", "proxy.conf")), /proxy_hide_header\s+X-Powered-By;/);
+});
+
+test("the load test exemption only affects the general API limit and is empty by default", () => {
+  const hardening = stripComments(read("conf.d", "00-hardening.conf"));
+  assert.match(hardening, /include \/etc\/nginx\/inventarium\/generated\/load-test\.conf;/);
+  assert.match(hardening, /limit_req_zone \$api_limit_key zone=api:/);
+  for (const zone of ["auth", "webhook", "grafana_login", "grafana"]) {
+    assert.ok(hardening.includes("limit_req_zone $binary_remote_addr zone=" + zone + ":"), zone);
+  }
+  const example = stripComments(read("generated.example", "load-test.conf"));
+  assert.match(example, /geo \$load_test_exempt \{\s*default 0;\s*\}/);
+  assert.match(example, /map \$load_test_exempt \$api_limit_key/);
+});
+
+test("the installer only accepts single addresses (/32) for the load test exemption", () => {
+  const script = fs.readFileSync(path.resolve(root, "../../scripts/app-vm/install-nginx-config.sh"), "utf8");
+  assert.match(script, /host_re=.*\/32/);
+  assert.match(script, /for cidr in \$\{LOAD_TEST_CIDRS:-\}; do\s*\n\s*\[\[ "\$cidr" =~ \$host_re \]\] \|\| die/);
 });

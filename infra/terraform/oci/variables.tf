@@ -290,6 +290,17 @@ variable "waf_mode" {
   }
 }
 
+variable "waf_rate_limit_exempt_cidrs" {
+  description = "Enderecos (/32) fora do limite por IP do WAF, somente durante um teste de carga (ADR 0015). Vazio em operacao normal. As regras de protecao continuam valendo."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for cidr in var.waf_rate_limit_exempt_cidrs : can(regex("^[0-9]{1,3}(\\.[0-9]{1,3}){3}/32$", cidr))])
+    error_message = "waf_rate_limit_exempt_cidrs aceita somente enderecos unicos, terminados em /32."
+  }
+}
+
 variable "waf_cors_origin" {
   description = "Origem do front enviada em Access-Control-Allow-Origin nas respostas de bloqueio do WAF (o WAF nao repete o Origin da requisicao). Sem isso o navegador esconde o 403 e o front mostra servico indisponivel."
   type        = string
