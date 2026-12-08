@@ -1,6 +1,6 @@
 // Teste de carga do Inventarium. Uso: veja docs/wiki/Relatorio-de-Testes-de-Carga.md e run.sh.
 //   BASE_URL      URL da API
-//   CENARIO       smoke | baixa | media | pico | estresse
+//   CENARIO       smoke | baixa | media | limite | pico | estresse
 //   SENHA_GESTOR  senha da conta teste.gestor (so por variavel de ambiente)
 //   INVENTARIO_ID inventario de carga criado por dados.mjs (opcional: usa o primeiro do usuario)
 import http from "k6/http";

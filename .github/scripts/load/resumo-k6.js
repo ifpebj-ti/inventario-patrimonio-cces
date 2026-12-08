@@ -4,7 +4,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const ORDEM = ["smoke", "baixa", "media", "pico", "estresse"];
+const ORDEM = ["smoke", "baixa", "media", "limite", "pico", "estresse"];
 
 function valor(resumo, metrica, chave) {
   const m = resumo.metricas[metrica];

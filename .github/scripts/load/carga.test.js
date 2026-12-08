@@ -27,7 +27,7 @@ test("scenarios cover the request volumes asked by the course (100, 1000 and 100
   assert.ok(requisicoesAproximadas(PERFIS.pico) >= 10000);
 });
 
-test("only the spike scenario exceeds the edge limits without the temporary exemption", async () => {
+test("only the rate limit and spike scenarios exceed the edge limits without the exemption", async () => {
   const { PERFIS } = await perfis();
   for (const nome of ["smoke", "baixa", "media"]) {
     const maior = Math.max(PERFIS[nome].inicial, ...PERFIS[nome].estagios.map((e) => e.target));
@@ -35,6 +35,10 @@ test("only the spike scenario exceeds the edge limits without the temporary exem
     assert.equal(PERFIS[nome].limitado, false);
   }
   assert.equal(PERFIS.pico.limitado, true);
+  assert.equal(PERFIS.limite.limitado, true);
+  // Acima do Nginx (20 req/s) e abaixo do WAF (1800 por minuto), por mais de 4 minutos.
+  assert.ok(PERFIS.limite.inicial > 20 && PERFIS.limite.inicial * 60 < 1800);
+  assert.equal(PERFIS.limite.estagios[0].duration, "5m");
 });
 
 test("every weighted operation exists and the mix adds up to 100", async () => {

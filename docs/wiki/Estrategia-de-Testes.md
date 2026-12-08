@@ -187,12 +187,15 @@ Para ver por pacote e por classe: `backend/build/reports/jacoco/test/html/index.
 | `smoke` | 2 req/s, 50 s | 100 | Valida os scripts; roda no CI |
 | `baixa` | 5 req/s, 5 min | 1.500 | Abaixo dos limites de borda |
 | `media` | 15 req/s, 10 min | 9.000 | Abaixo dos limites de borda |
+| `limite` | 28 req/s, 5 min | 8.400 | Acima do limite do Nginx e abaixo do WAF: prova o 429 e o alerta no Discord |
 | `pico` | 5 a 100 req/s | mais de 10.000 | Passa de propósito dos limites: o 429 é esperado |
 | `estresse` | 10 a 200 req/s | cerca de 80.000 se chegar ao fim | Exige a exceção temporária de limite; interrompe sozinho |
 
 **Mix de operações:** sessão 20%, listar inventários 20%, ler item 20%, detalhe do inventário 10%, itens do inventário (até 2.000) 10%, salas 10%, validar planilha de 200 linhas 7% e PDF de 10 etiquetas 3%. **Nada grava dados:** validar item, importar, exportar e enviar e-mail ficam de fora, porque criam auditoria permanente.
 
 **Metas:** p95 das respostas atendidas abaixo de 1,5 s, falhas abaixo de 1% e mais de 99% das respostas como esperado. No `pico`, nenhum erro 5xx. No `estresse`, a execução para quando o p95 passa de 5 s ou as falhas passam de 10%.
+
+**Alertas:** nenhum alerta é silenciado durante os testes; receber os avisos no Discord faz parte do que se quer provar. Esperados: `NginxRateLimitAcionado` no `limite`; `NginxPicoDeRequisicoes` e, se o servidor saturar, os de CPU, latência e pool do banco no `estresse`. O que o WAF bloqueia não chega ao Nginx e não gera alerta, por isso o `pico` pode não avisar nada.
 
 **Como rodar:**
 

@@ -17,6 +17,9 @@ export const PERFIS = {
   smoke: { descricao: "Verificacao rapida", limitado: false, inicial: 2, estagios: [{ duration: "50s", target: 2 }] },
   baixa: { descricao: "Carga baixa", limitado: false, inicial: 5, estagios: [{ duration: "5m", target: 5 }] },
   media: { descricao: "Carga media", limitado: false, inicial: 15, estagios: [{ duration: "10m", target: 15 }] },
+  // Fica entre o limite do Nginx (20 req/s) e o do WAF (30 req/s) pelo tempo que o alerta
+  // NginxRateLimitAcionado precisa para disparar no Discord.
+  limite: { descricao: "Sustentado acima do limite do Nginx", limitado: true, inicial: 28, estagios: [{ duration: "5m", target: 28 }] },
   pico: {
     descricao: "Pico acima dos limites de borda",
     limitado: true,
