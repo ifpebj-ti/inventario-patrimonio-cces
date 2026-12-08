@@ -64,7 +64,14 @@ function getReleaseOption(body) {
 }
 
 function stripHtmlComments(text) {
-  return String(text || "").replace(/<!--[\s\S]*?-->/g, "").trim();
+  // Repete ate estabilizar: uma remocao pode juntar pedacos que formam um novo comentario.
+  let result = String(text || "");
+  let previous;
+  do {
+    previous = result;
+    result = result.replace(/<!--[\s\S]*?-->/g, "");
+  } while (result !== previous);
+  return result.trim();
 }
 
 module.exports = {
