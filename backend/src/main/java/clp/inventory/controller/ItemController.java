@@ -100,12 +100,14 @@ public class ItemController {
         content = @Content(schema = @Schema(implementation = ItemDto.class))),
     @ApiResponse(
         responseCode = "400",
-        description = "Id do caminho diferente do id do corpo, ou corpo inválido.",
+        description =
+            "Id do caminho diferente do id do corpo, corpo inválido, ou código novo vazio, com mais de 30 caracteres ou começando com =, +, - ou @.",
         content = @Content),
     @ApiResponse(responseCode = "404", description = "Item não encontrado.", content = @Content),
     @ApiResponse(
         responseCode = "409",
-        description = "Inventário finalizado ou item validado.",
+        description =
+            "Inventário finalizado, item validado, ou código novo já usado por outro item do inventário.",
         content = @Content)
   })
   @PutMapping("/{id}")

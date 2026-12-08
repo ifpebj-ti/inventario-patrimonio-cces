@@ -1,6 +1,7 @@
 package clp.inventory.dto;
 
 import clp.inventory.model.Item;
+import clp.inventory.utils.ItemCodes;
 import clp.inventory.utils.Money;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -34,9 +35,16 @@ public record NewItemRequest(
 
   /**
    * Sempre um item novo: sem id, com QR Code gerado pelo servidor e não validado. Lança {@link
-   * IllegalArgumentException} se o valor estiver ausente ou malformado.
+   * IllegalArgumentException} se o código ou o valor estiver ausente ou malformado; o código é
+   * gravado sem espaços nas pontas.
    */
   public Item toNewItem() {
-    return new Item(code, name, description, Money.parseToCentavos(price), locale, responsible);
+    return new Item(
+        ItemCodes.normalize(code),
+        name,
+        description,
+        Money.parseToCentavos(price),
+        locale,
+        responsible);
   }
 }

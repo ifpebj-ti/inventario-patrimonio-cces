@@ -13,6 +13,7 @@ import clp.inventory.model.User;
 import clp.inventory.repository.InventoryRepository;
 import clp.inventory.repository.ItemRepository;
 import clp.inventory.repository.SectorRepository;
+import clp.inventory.utils.ItemCodes;
 import clp.inventory.utils.RoomNames;
 import clp.inventory.utils.SpreadsheetCells;
 import java.time.LocalDate;
@@ -511,13 +512,7 @@ public class InventoryService {
   @Transactional
   public Item addSingleItemToInventory(long inventoryId, NewItemRequest request, long userId) {
     Inventory inventory = requireItemStructureChange(inventoryId, userId);
-    if (request.code() == null || request.code().isBlank()) {
-      throw new InvalidInputException("Item code cannot be null or empty");
-    }
-    if (SpreadsheetCells.startsWithFormulaTrigger(request.code())) {
-      throw new InvalidInputException(
-          "O código não pode começar com =, +, - ou @ (seria lido como fórmula na planilha).");
-    }
+    ItemCodes.normalize(request.code());
     if (SpreadsheetCells.startsWithFormulaTrigger(RoomNames.display(request.locale()))) {
       throw new InvalidInputException(
           "O nome da sala não pode começar com =, +, - ou @ (seria lido como fórmula na"
@@ -525,7 +520,7 @@ public class InventoryService {
     }
     Item item = request.toNewItem();
     if (itemRepository.existsByInventory_IdAndCode(inventoryId, item.code())) {
-      throw new InvalidInputException(duplicateCodeMessage(item.code()));
+      throw new InvalidInputException(ItemCodes.duplicateMessage(item.code()));
     }
     attachRoom(inventory, item);
     inventory.addItem(item);
@@ -534,15 +529,11 @@ public class InventoryService {
     } catch (DataIntegrityViolationException e) {
       // Corrida: outro pedido gravou o mesmo código entre a conferência e o flush.
       if (ApiExceptionHandler.hasSqlState(e, ApiExceptionHandler.UNIQUE_VIOLATION)) {
-        throw new InvalidInputException(duplicateCodeMessage(request.code()));
+        throw new InvalidInputException(ItemCodes.duplicateMessage(item.code()));
       }
       throw e;
     }
     return item;
-  }
-
-  private static String duplicateCodeMessage(String code) {
-    return "Já existe um item com o código '" + code + "' neste inventário.";
   }
 
   /**
