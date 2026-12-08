@@ -49,6 +49,7 @@ Um ADR não deve ser reescrito para esconder uma decisao antiga. Caso a decisao 
 | [0012](./0012-gate-bloqueante-no-scan-ativo-do-zap.md) | Gate bloqueante no scan ativo do OWASP ZAP | Accepted |
 | [0013](./0013-alertas-com-alertmanager-e-discord.md) | Alertas com Prometheus, Alertmanager e Discord | Accepted |
 | [0014](./0014-waf-em-modo-bloqueio.md) | WAF da OCI em modo bloqueio | Accepted |
+| [0015](./0015-teste-de-carga-em-producao-com-excecao-temporaria.md) | Teste de carga em produção com exceção temporária de limite | Accepted |
 
 ## Template
 
