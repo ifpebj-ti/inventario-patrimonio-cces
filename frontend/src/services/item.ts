@@ -132,11 +132,39 @@ export const markNotFoundErrorMessage = (error: unknown): string => {
   return 'Não foi possível marcar o item. Tente novamente.'
 }
 
-// Atualiza apenas as observações de um item, usando o método PATCH para uma atualização parcial.
+// Outra pessoa alterou as observações do item depois que a tela carregou (409 do If-Match).
+export class NotesConflictError extends Error {
+  constructor() {
+    super('As observações do item foram alteradas por outra pessoa.')
+    this.name = 'NotesConflictError'
+  }
+}
+
+export const NOTES_CONFLICT_MESSAGE =
+  'Outra pessoa alterou as observações deste item. Atualizamos a lista com a versão mais recente: confira e salve de novo.'
+
+// Substitui as observações do item (PATCH). A versão que a tela viu vai no If-Match: se outra
+// pessoa salvou antes, o servidor responde 409 e nada é gravado; aqui isso vira NotesConflictError.
 export const updateItemNotesRequest = async (
   itemId: number,
   notesArray: Observation[],
+  notesVersion: number | undefined,
 ): Promise<Item> => {
-  const response = await api.patch<Item>(`/item/${itemId}/notes`, notesArray)
-  return response.data
+  try {
+    const response = await api.patch<Item>(
+      `/item/${itemId}/notes`,
+      notesArray,
+      { headers: { 'If-Match': `"${notesVersion ?? 0}"` } },
+    )
+    return response.data
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 409)
+      throw new NotesConflictError()
+    throw error
+  }
 }
+
+// As observações são iguais (mesmo texto, na mesma ordem)? Evita gravar, e conflitar, sem mudança.
+export const sameNotes = (a: Observation[], b: Observation[]): boolean =>
+  a.length === b.length &&
+  a.every((note, index) => note.content.trim() === b[index].content.trim())

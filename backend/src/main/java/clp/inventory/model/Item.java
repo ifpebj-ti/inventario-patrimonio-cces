@@ -69,6 +69,10 @@ public class Item {
   @JoinColumn(name = "id_found_room")
   private Room foundRoom;
 
+  // Sobe a cada mudança nas observações de um item existente; o cliente a devolve no If-Match.
+  @Column(name = "notes_version", nullable = false)
+  private long notesVersion;
+
   @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
   @JoinColumn(name = "id_item", nullable = false)
   private List<Observation> observations = new ArrayList<>();
@@ -148,6 +152,15 @@ public class Item {
   /** Visao somente leitura; para alterar use addObservation e clearObservations. */
   public List<Observation> observations() {
     return observations == null ? null : Collections.unmodifiableList(observations);
+  }
+
+  public long notesVersion() {
+    return notesVersion;
+  }
+
+  /** Marca que as observações mudaram; quem altera as de um item existente chama uma vez. */
+  public void bumpNotesVersion() {
+    notesVersion++;
   }
 
   public void clearObservations() {

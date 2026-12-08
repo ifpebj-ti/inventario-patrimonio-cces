@@ -57,7 +57,12 @@ public record ItemDto(
             description = "Identificador (UUID) gravado no QR Code da etiqueta.",
             example = "3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f")
         String qrCode,
-    @Schema(description = "Observações do item.") List<ObservationDto> observations) {
+    @Schema(description = "Observações do item.") List<ObservationDto> observations,
+    @Schema(
+            description =
+                "Versão das observações. Sobe a cada mudança nelas; PATCH /item/{id}/notes a exige no cabeçalho If-Match. Ignorada no PUT.",
+            example = "3")
+        long notesVersion) {
 
   public static ItemDto from(Item item) {
     NumberFormat currencyFormat = NumberFormat.getCurrencyInstance(new Locale("pt", "BR"));
@@ -92,6 +97,7 @@ public record ItemDto(
         item.validationStatus().name(),
         item.validatedAt() != null ? item.validatedAt().toString() : null,
         item.qrCode(),
-        observationsDto);
+        observationsDto,
+        item.notesVersion());
   }
 }

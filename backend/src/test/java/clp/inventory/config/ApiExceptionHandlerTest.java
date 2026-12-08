@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.SQLException;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -79,5 +80,24 @@ class ApiExceptionHandlerTest {
     assertThat(first.getProperties()).containsKey("occurrenceId");
     assertThat(first.getProperties().get("occurrenceId"))
         .isNotEqualTo(second.getProperties().get("occurrenceId"));
+  }
+
+  @Test
+  void concurrencyFailuresBecomeAConflictNeverAnInternalError() {
+    var failures =
+        new ConcurrencyFailureException[] {
+          new org.springframework.orm.ObjectOptimisticLockingFailureException(
+              "Row was updated or deleted by another transaction", new RuntimeException("stale")),
+          new org.springframework.dao.CannotAcquireLockException("deadlock detected"),
+          new org.springframework.dao.PessimisticLockingFailureException("lock timeout")
+        };
+
+    for (var failure : failures) {
+      assertThat(failure).isInstanceOf(ConcurrencyFailureException.class);
+      var problem = handler.handleConcurrencyFailure();
+
+      assertThat(problem.getStatus()).isEqualTo(409);
+      assertThat(problem.getDetail()).doesNotContain("Row was updated").doesNotContain("deadlock");
+    }
   }
 }

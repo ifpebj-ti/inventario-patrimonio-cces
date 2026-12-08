@@ -1,5 +1,6 @@
 package clp.inventory.controller;
 
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.dto.EmailRequestDto;
 import clp.inventory.dto.ItemDto;
 import clp.inventory.dto.MarkNotFoundRequest;
@@ -194,24 +195,73 @@ public class ItemController {
   @Operation(
       summary = "Substituir observações do item",
       description =
-          "Recebe a lista completa de observações do item, que substitui a atual. Exige poder operar o inventário (administrador, gestor ou MANAGE_ITEM).")
+          "Recebe a lista completa de observações do item, que substitui a atual. Exige poder operar o inventário (administrador, gestor ou MANAGE_ITEM). O cabeçalho If-Match é obrigatório e leva a versão das observações que o cliente viu (notesVersion do item, com ou sem aspas): se outra pessoa alterou as observações desde então, nada é gravado e a resposta é 409; sem o cabeçalho, 428. A resposta traz o item com a nova notesVersion e o ETag. Conteúdo em branco é ignorado; cada observação tem até 1000 caracteres e o item, até 50.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
         description = "Item com as observações atualizadas.",
         content = @Content(schema = @Schema(implementation = ItemDto.class))),
-    @ApiResponse(responseCode = "404", description = "Item não encontrado.", content = @Content)
+    @ApiResponse(
+        responseCode = "400",
+        description =
+            "If-Match malformado, ou lista inválida (observação sem content, acima de 1000 caracteres, ou mais de 50).",
+        content = @Content),
+    @ApiResponse(responseCode = "404", description = "Item não encontrado.", content = @Content),
+    @ApiResponse(
+        responseCode = "409",
+        description =
+            "As observações foram alteradas por outra pessoa (versão do If-Match desatualizada). Nada é gravado.",
+        content = @Content),
+    @ApiResponse(
+        responseCode = "428",
+        description = "Cabeçalho If-Match ausente.",
+        content = @Content)
   })
   @PatchMapping("/{id}/notes")
   public ResponseEntity<ItemDto> updateItemNotes(
       @PathVariable Long id,
+      @Parameter(
+              description = "Versão das observações que o cliente viu (notesVersion do item).",
+              example = "\"3\"")
+          @RequestHeader(value = HttpHeaders.IF_MATCH, required = false)
+          String ifMatch,
       @io.swagger.v3.oas.annotations.parameters.RequestBody(
               description = "Lista completa de observações.")
           @RequestBody
           List<ObservationDto> notesList,
       HttpServletRequest request) {
-    Item updatedItem = itemService.updateItemNotes(id, notesList, actingUserId(request));
-    return ResponseEntity.ok(ItemDto.from(updatedItem));
+    Long expectedVersion = parseNotesVersion(ifMatch);
+    Item updatedItem =
+        itemService.updateItemNotes(id, expectedVersion, notesList, actingUserId(request));
+    return ResponseEntity.ok()
+        .eTag(String.valueOf(updatedItem.notesVersion()))
+        .body(ItemDto.from(updatedItem));
+  }
+
+  /**
+   * Lê o If-Match: {@code "3"}, {@code 3} ou {@code W/"3"}. Ausente devolve nulo (o serviço
+   * responde 428 depois de conferir a permissão); malformado é 400.
+   */
+  private static Long parseNotesVersion(String ifMatch) {
+    if (ifMatch == null || ifMatch.isBlank()) {
+      return null;
+    }
+    String value = ifMatch.trim();
+    if (value.startsWith("W/")) {
+      value = value.substring(2);
+    }
+    if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+      value = value.substring(1, value.length() - 1);
+    }
+    try {
+      long version = Long.parseLong(value);
+      if (version >= 0) {
+        return version;
+      }
+    } catch (NumberFormatException ignored) {
+      // cai no erro abaixo
+    }
+    throw new InvalidInputException("O cabeçalho If-Match deve trazer a notesVersion do item.");
   }
 
   @Operation(

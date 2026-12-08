@@ -116,6 +116,16 @@ public class ItemService {
                     HttpStatus.NOT_FOUND, "Item não encontrado com o ID: " + itemId));
   }
 
+  /** Como {@link #requireItem}, mas travando a linha até o fim da transação. */
+  private Item requireItemForUpdate(long itemId) {
+    return itemRepository
+        .findByIdForUpdate(itemId)
+        .orElseThrow(
+            () ->
+                new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Item não encontrado com o ID: " + itemId));
+  }
+
   private Inventory inventoryOf(Item item) {
     if (item.inventory() == null) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sem acesso a este item.");
@@ -176,7 +186,7 @@ public class ItemService {
    */
   @Transactional
   public Item markNotFound(long itemId, long userId, String reason) {
-    Item item = requireItem(itemId);
+    Item item = requireItemForUpdate(itemId);
     Inventory inventory = inventoryOf(item);
     authorizationService.requireOperateInventory(userId, inventory);
     if (inventory.status() == Inventory.Status.CONCLUIDO) {
@@ -205,6 +215,7 @@ public class ItemService {
     item.setValidatedAt(LocalDateTime.now());
     item.setFoundRoom(null);
     item.addObservation(new Observation("Não localizado: " + justification));
+    item.bumpNotesVersion();
     itemRepository.save(item);
     itemAuditService.record(
         item,
@@ -546,22 +557,66 @@ public class ItemService {
     item.setRoom(room);
   }
 
+  /** Máximo de observações por item e de caracteres por observação (a coluna é VARCHAR(1000)). */
+  public static final int MAX_NOTES = 50;
+
+  public static final int MAX_NOTE_LENGTH = 1000;
+
+  /**
+   * Substitui as observações do item pela lista recebida. O item é travado até o fim da transação e
+   * a versão que o cliente viu ({@code expectedVersion}, do If-Match, obrigatória) é conferida com
+   * a vigente: se outra pessoa alterou as observações no meio, nada é gravado (409). Conteúdo em
+   * branco é ignorado.
+   */
   @Transactional
-  public Item updateItemNotes(Long itemId, List<ObservationDto> newNotesStrings, long userId) {
-    Item existingItem = requireItem(itemId);
+  public Item updateItemNotes(
+      Long itemId, Long expectedVersion, List<ObservationDto> newNotes, long userId) {
+    Item existingItem = requireItemForUpdate(itemId);
     authorizationService.requireOperateInventory(userId, inventoryOf(existingItem));
 
-    existingItem.clearObservations();
-
-    if (newNotesStrings != null && !newNotesStrings.isEmpty()) {
-      for (ObservationDto noteText : newNotesStrings) {
-        if (noteText != null && !noteText.content().trim().isEmpty()) {
-          Observation obs = new Observation(noteText.content().trim());
-          existingItem.addObservation(obs);
-        }
-      }
+    if (expectedVersion == null) {
+      throw new ResponseStatusException(
+          HttpStatus.PRECONDITION_REQUIRED,
+          "Envie a versão das observações no cabeçalho If-Match (notesVersion do item).");
+    }
+    if (existingItem.notesVersion() != expectedVersion) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT,
+          "As observações deste item foram alteradas por outra pessoa. Recarregue o item e tente"
+              + " de novo.");
     }
 
-    return itemRepository.save(existingItem);
+    List<String> contents = validatedNotes(newNotes);
+    existingItem.clearObservations();
+    for (String content : contents) {
+      existingItem.addObservation(new Observation(content));
+    }
+    existingItem.bumpNotesVersion();
+    return itemRepository.saveAndFlush(existingItem);
+  }
+
+  private static List<String> validatedNotes(List<ObservationDto> notes) {
+    if (notes == null) {
+      throw new InvalidInputException("Envie a lista de observações.");
+    }
+    List<String> contents = new ArrayList<>();
+    for (ObservationDto note : notes) {
+      if (note == null || note.content() == null) {
+        throw new InvalidInputException("Toda observação precisa ter o campo content.");
+      }
+      String content = note.content().trim();
+      if (content.isEmpty()) {
+        continue;
+      }
+      if (content.length() > MAX_NOTE_LENGTH) {
+        throw new InvalidInputException(
+            "Cada observação pode ter no máximo " + MAX_NOTE_LENGTH + " caracteres.");
+      }
+      contents.add(content);
+    }
+    if (contents.size() > MAX_NOTES) {
+      throw new InvalidInputException("O item pode ter no máximo " + MAX_NOTES + " observações.");
+    }
+    return contents;
   }
 }

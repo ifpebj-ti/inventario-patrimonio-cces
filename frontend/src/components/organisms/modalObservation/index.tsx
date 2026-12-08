@@ -12,6 +12,7 @@ import { ConfirmationModal } from '@/components/organisms/modalConfirmation'
 import React from 'react'
 import { Plus, X } from 'lucide-react'
 import { Observation } from '@/commons/models/item'
+import { NOTES_CONFLICT_MESSAGE, NotesConflictError } from '@/services/item'
 
 // Define as propriedades que o modal de observações espera receber.
 interface ObservationModalProps {
@@ -38,6 +39,13 @@ export const ObservationModal: React.FC<ObservationModalProps> = ({
 
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
+  // Outra pessoa salvou antes: a lista abaixo já é a atual (o pai recarregou o item). Fica fora do
+  // efeito que recarrega a lista para o aviso não sumir junto com ela.
+  const [conflict, setConflict] = React.useState(false)
+
+  React.useEffect(() => {
+    if (isOpen) setConflict(false)
+  }, [isOpen])
 
   // Efeito que inicializa ou reseta o estado do modal sempre que ele é aberto.
   React.useEffect(() => {
@@ -98,11 +106,13 @@ export const ObservationModal: React.FC<ObservationModalProps> = ({
       finalObservations.push({ id: null, content: newObservationText.trim() })
     setBusy(true)
     setError(null)
+    setConflict(false)
     try {
       await onSave(finalObservations)
       onClose()
-    } catch {
-      setError('Não foi possível salvar as observações. Tente novamente.')
+    } catch (saveError) {
+      if (saveError instanceof NotesConflictError) setConflict(true)
+      else setError('Não foi possível salvar as observações. Tente novamente.')
     } finally {
       setBusy(false)
     }
@@ -243,12 +253,14 @@ export const ObservationModal: React.FC<ObservationModalProps> = ({
               )}
             </section>
           </fieldset>
-          {error && (
+          {(conflict || error) && (
             <Alert
               variant="destructive"
               className="mt-4 border-destructive/25 bg-destructive/10"
             >
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription>
+                {conflict ? NOTES_CONFLICT_MESSAGE : error}
+              </AlertDescription>
             </Alert>
           )}
           <div className="flex flex-col-reverse sm:flex-row justify-end gap-3 mt-6 pt-4 border-t">

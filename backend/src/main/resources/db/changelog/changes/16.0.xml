@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+    <!--
+        Versao das observacoes do item (FIN-13). Sobe a cada mudanca nas observacoes de um item existente
+        (substituicao pelo PATCH /item/{id}/notes ou marcacao como nao localizado). O cliente a devolve no
+        If-Match: se outra pessoa alterou as observacoes no meio, a gravacao e recusada com 409 em vez de
+        sobrescrever em silencio. E das observacoes, e nao do item inteiro, para validar ou editar os dados
+        do item nao gerar conflito falso.
+    -->
+    <changeSet id="20261209-01" author="inventarium">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="im_item" columnName="notes_version"/>
+            </not>
+        </preConditions>
+
+        <addColumn tableName="im_item">
+            <column name="notes_version" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

@@ -32,6 +32,7 @@ import {
   updateItemErrorMessage,
   markItemNotFoundRequest,
   markNotFoundErrorMessage,
+  NotesConflictError,
 } from '@/services/item'
 import { ObservationModal } from '@/components/organisms/modalObservation'
 import { toast } from 'sonner'
@@ -153,7 +154,20 @@ export default function ItemDetailPage() {
 
   const saveNotes = async (notes: Observation[]) => {
     if (!item) throw new Error('Item não encontrado.')
-    const saved = await updateItemNotesRequest(item.id, notes)
+    let saved: Item
+    try {
+      saved = await updateItemNotesRequest(item.id, notes, item.notesVersion)
+    } catch (error) {
+      if (error instanceof NotesConflictError) {
+        // Outra pessoa salvou antes: mostra a lista atual (com a nova versão) para ela conferir.
+        try {
+          setItem(await getItemByIdRequest(item.id))
+        } catch {
+          // Sem a recarga a tela fica com a versão antiga; salvar de novo repete o aviso.
+        }
+      }
+      throw error
+    }
     setItem(saved)
     toast.success('Observações atualizadas com sucesso.')
   }
