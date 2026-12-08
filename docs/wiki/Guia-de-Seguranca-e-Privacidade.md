@@ -72,7 +72,7 @@ Este guia explica **como o Inventarium protege o sistema e os dados**, **o que c
 | CSP | O navegador bloqueia scripts, frames e conexões fora da lista permitida; `frame-ancestors 'none'` impede que o site seja embutido em outro |
 | Outros cabeçalhos | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` e `Permissions-Policy` (câmera só para o próprio site) |
 | CORS | A API só aceita chamadas da origem do sistema |
-| WAF e Load Balancer (OCI) | Filtro de ataques comuns (SQL injection, XSS, path traversal, execução de comandos). O modo padrão é **detecção**: registra, e passa a bloquear depois da revisão dos logs ([ADR 0009](https://github.com/ifpebj-ti/inventario-patrimonio-cces/blob/main/docs/architecture/adr/0009-load-balancer-e-waf-da-oci.md)) |
+| WAF e Load Balancer (OCI) | Filtro de ataques comuns (SQL injection, XSS, path traversal, execução de comandos). Fica em **bloqueio** e todo o acesso web passa por ele ([ADR 0014](https://github.com/ifpebj-ti/inventario-patrimonio-cces/blob/main/docs/architecture/adr/0014-waf-em-modo-bloqueio.md)) |
 | Endpoints internos | O Actuator não é público; o Swagger e o contrato da API só abrem para os IPs de administração |
 | Logs de acesso | O Nginx registra sem corpo, sem cabeçalhos e sem token |
 

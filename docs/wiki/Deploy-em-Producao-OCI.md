@@ -9,12 +9,14 @@ Este runbook descreve como o Inventarium é publicado na Oracle Cloud Infrastruc
 ```text
                          Internet
                             │  80 / 443
-                ┌───────────▼────────────┐
-                │  IP público RESERVADO  │   DNS (Namecheap): inventariumifpe.me e subdomínios
+                ┌───────────▼────────────┐   DNS (Namecheap): inventariumifpe.me e subdomínios
+                │  Load Balancer + WAF   │   subnet pública 10.42.0.128/27
+                │  (termina o TLS)       │
                 └───────────┬────────────┘
+                            │  HTTP: 80, 9080 (aplicação) e 9081 (health)
    ┌────────────────────────▼─────────────────────────────┐   subnet pública 10.42.0.0/26
    │ VM da aplicação (Oracle Linux 8)        10.42.0.10   │
-   │  Nginx (TLS Let's Encrypt, headers, rate limit)      │
+   │  Nginx (headers, rate limit, certbot)                │
    │   ├─ inventariumifpe.me      → front   127.0.0.1:3000│
    │   ├─ api.inventariumifpe.me  → back    127.0.0.1:8080│
    │   ├─ portainer.…             → Portainer 127.0.0.1:9443 (só IPs de admin)
@@ -42,7 +44,7 @@ Este runbook descreve como o Inventarium é publicado na Oracle Cloud Infrastruc
 
 | Caminho | O que é |
 | --- | --- |
-| `infra/terraform/oci/` | Rede, NSGs, VMs, IP público reservado, bucket de backup e IAM |
+| `infra/terraform/oci/` | Rede, NSGs, VMs, IPs públicos reservados, Load Balancer, WAF, bucket de backup e IAM |
 | `infra/nginx/app-vm/` | **Configuração do Nginx versionada** (`nginx.conf`, `conf.d/`, `sites-tls/`, `snippets/`) |
 | `infra/scripts/app-vm/` | Scripts que rodam na VM (bootstrap, certificados, Portainer, backup/restore) e unidades `systemd` |
 | `infra/scripts/deploy-nginx.sh` | Roda **na sua máquina** e atualiza Nginx e scripts na VM sem recriá-la |
@@ -105,7 +107,7 @@ O resultado (por exemplo `198.51.100.7`) vira `198.51.100.7/32` em `allowed_ssh_
 
 ### ⭐ 3.4 Namecheap: criar os registros (5 minutos + propagação)
 
-Em **Advanced DNS → Add New Record**, crie seis registros **A Record** com **Value = o IP reservado** e **TTL = Automatic**, nos hosts: `@`, `www`, `api`, `portainer`, `sonar` e `grafana`. Crie também um **CAA Record**: Host `@`, Flag `0`, Tag `issue`, Value `letsencrypt.org` (só a Let's Encrypt poderá emitir certificados para o domínio).
+Em **Advanced DNS → Add New Record**, crie seis registros **A Record** com **Value = o IP reservado** e **TTL = Automatic**, nos hosts: `@`, `www`, `api`, `portainer`, `sonar` e `grafana`. Isto vale para a **primeira instalação**; depois que o Load Balancer entra, os seis registros apontam para ele (seção 4.18). Crie também um **CAA Record**: Host `@`, Flag `0`, Tag `issue`, Value `letsencrypt.org` (só a Let's Encrypt poderá emitir certificados para o domínio).
 
 Confira a propagação (de 5 a 30 minutos). Cada host deve devolver o IP reservado:
 
@@ -719,7 +721,7 @@ npm run test:github        # inclui .github/scripts/github/alerting.test.js (pro
 
 ### 4.17 WAF em modo bloqueio e testes pelo Load Balancer (ADR 0014)
 
-O WAF da seção 4.15 nasceu em detecção. Agora o padrão é `waf_mode = "BLOCK"`: ataques conhecidos recebem **403** (`{"error":"blocked"}`, com o CORS do front) e quem passa de 1800 requisições por minuto no mesmo IP recebe **429** (`Too many requests`). Só vale para quem entra **pelo Load Balancer**; enquanto o DNS apontar para a VM, o corte do DNS e o fechamento da VM são a etapa seguinte (issue #355).
+O WAF da seção 4.15 nasceu em detecção. Agora o padrão é `waf_mode = "BLOCK"`: ataques conhecidos recebem **403** (`{"error":"blocked"}`, com o CORS do front) e quem passa de 1800 requisições por minuto no mesmo IP recebe **429** (`Too many requests`). Só vale para quem entra **pelo Load Balancer**; o corte do DNS e o fechamento do acesso direto à VM estão na seção 4.18.
 
 **Testar sem mexer no DNS** (do seu computador, Git Bash; precisa de `curl`):
 
@@ -745,12 +747,65 @@ infra/scripts/waf-test.sh <lb_public_ip> block attack --rate  # carga leve: ~200
 
 **Limitações conhecidas:** o WAF inspeciona só os primeiros 8 KB do corpo e não pega SQL injection dentro de JSON (o backend parametriza as consultas e o roteiro confere que o login com payload é rejeitado com 401); um IP bloqueado por taxa fica 1 minuto no limite; ataques que o WAF barra não chegam ao Nginx e portanto não aparecem nos alertas de borda do Discord, só no log do WAF.
 
+### 4.18 Corte do DNS e fechamento do acesso direto à VM (ADR 0009, etapa 3)
+
+Desde 08/12/2026 todo o tráfego web entra pelo Load Balancer e pelo WAF. Os seis nomes apontam para o IP público do LB (`terraform output lb_public_ip`) e a VM da aplicação não aceita mais 80 nem 443 da internet.
+
+**Caminho de uma requisição**
+
+| O usuário acessa | LB | VM (Nginx) |
+| --- | --- | --- |
+| `https://` | 443: termina o TLS e o WAF inspeciona | 9080: entrega a aplicação |
+| `http://` | 80: o WAF inspeciona | 80: responde 301 para `https://` e atende o desafio do Let's Encrypt |
+| (health check) | a cada intervalo | 9081: `/healthz` |
+
+A 443 da VM continua configurada no Nginx, mas não recebe tráfego: existe para o rollback. O SSH (22) continua direto na VM, restrito a `allowed_ssh_cidrs`.
+
+**Como foi feito (e como repetir)**
+
+1. Pré-checagem: `LB_CIDR`, `LB_ID` e `LB_PUBLIC_IP` no `edge.env`; timer `inventarium-certbot-renew` ativo; certificado do LB igual ao da VM; `waf-test.sh <lb_public_ip> block all` sem falhas.
+2. No Namecheap, apontar os registros A `@`, `www`, `api`, `grafana`, `portainer` e `sonar` para o IP do LB. Conferir **os seis** no servidor autoritativo e em resolvedores públicos:
+
+   ```powershell
+   foreach ($h in '','www.','api.','grafana.','portainer.','sonar.') { Resolve-DnsName "${h}inventariumifpe.me" -Type A -Server 8.8.8.8 }
+   ```
+
+3. Esperar o TTL antigo (cerca de 30 minutos) expirar.
+4. No `terraform.tfvars`, `allowed_web_cidrs = []`. O `terraform plan` deve mostrar **somente** a remoção das duas regras `app_web_ingress` (80 e 443); aplicar.
+5. Validar. A regra leva alguns segundos para valer: um teste feito logo após o apply ainda pode abrir a conexão.
+
+   ```bash
+   curl -m 12 http://<ip_da_vm>/     # esperado: timeout (código 28)
+   curl -m 12 -k https://<ip_da_vm>/ # esperado: timeout (código 28)
+   infra/scripts/waf-test.sh <lb_public_ip> block all
+   ```
+
+6. Conferir a renovação do certificado pelo novo caminho (simulação, não altera nada), na VM:
+
+   ```bash
+   sudo docker run --rm -v /etc/letsencrypt:/etc/letsencrypt -v /var/www/certbot:/var/www/certbot \
+     certbot/certbot:v4.2.0 renew --dry-run --no-random-sleep-on-renew --webroot -w /var/www/certbot --non-interactive
+   ```
+
+A banda máxima do LB passou de 10 para 100 Mbps (`lb_max_mbps`); o que passa do mínimo é cobrado.
+
+**Quando o IP de quem administra muda:** o SSH passa a dar timeout e o Portainer responde 403. Atualize `allowed_ssh_cidrs` no `terraform.tfvars` (`terraform apply`) e `ADMIN_CIDRS` no `/etc/inventarium/edge.env`, depois rode `sudo /opt/inventarium-app/bin/install-nginx-config.sh /opt/inventarium-app/src/nginx` na VM.
+
+**Rollback (voltar a entrar direto pela VM, sem WAF):**
+
+1. `allowed_web_cidrs = ["0.0.0.0/0"]` no `terraform.tfvars` e `terraform apply` (**primeiro** abrir a VM).
+2. No Namecheap, voltar os seis registros para o IP da VM (`terraform output app_public_ip`).
+
+Para um falso positivo do WAF não é preciso nada disso: basta o modo detecção (seção 4.17).
+
+**Limitações conhecidas:** o trecho entre o LB e o Nginx é HTTP simples na rede privada; o certificado visto pelo navegador é o guardado no LB, então uma falha do `push-lb-certificate.sh` pode deixá-lo vencer mesmo com o da VM em dia (o alerta de certificado do teste externo cobre isso); o limite do WAF é de 1800 requisições por minuto por IP, o que afeta testes de carga feitos de um único IP.
+
 ## 5. Solução de problemas
 
 | Sintoma | Causa provável | O que fazer |
 | --- | --- | --- |
-| `issue-certificates.sh` diz que o DNS não bate | Registros A ainda não propagaram ou apontam para outro IP | Aguarde e confira com `Resolve-DnsName`; compare com `terraform output app_public_ip` |
-| Let's Encrypt falha no desafio | Porta 80 fechada para a internet ou CAA bloqueando | Confira `allowed_web_cidrs = ["0.0.0.0/0"]` e o registro CAA |
+| `issue-certificates.sh` diz que o DNS não bate | Registros A ainda não propagaram ou apontam para outro IP | Aguarde e confira com `Resolve-DnsName`; com o LB, compare com `terraform output lb_public_ip` (e confira `LB_PUBLIC_IP` no `edge.env`), senão com `app_public_ip` |
+| Let's Encrypt falha no desafio | Porta 80 fechada no caminho ou CAA bloqueando | Com o LB, confira o listener 80 e o backend set `http`; sem o LB, `allowed_web_cidrs = ["0.0.0.0/0"]`. Confira também o registro CAA |
 | `https://…` responde 502 | Stack ainda não subiu ou o container está reiniciando | `sudo docker ps`, `sudo docker logs inventarium-back --tail 50` |
 | `terraform apply` falha com `404-NotAuthorizedOrNotFound, PublicIp cannot be assigned to or unassigned from PrivateIp ... managed by ...loadbalancer` | O plano propunha `private_ip_id -> null` no IP reservado do LB, que o próprio LB gerencia (versão sem `ignore_changes`) | Atualize para a `main` (o recurso `oci_core_public_ip.lb` ignora `private_ip_id`). Depois de um apply completo, `terraform plan` deve dizer `No changes` |
 | `portainer.…` responde 403 | Seu IP não está em `allowed_admin_cidrs` | Veja 4.6 |

@@ -21,7 +21,7 @@ Antes de bloquear era preciso saber se o bloqueio quebraria o uso normal. O ADR 
 ## Consequencias
 
 - Requisições maliciosas conhecidas (SQL injection, XSS, traversal, execução de comandos, Log4Shell, scanners e métodos inválidos) são barradas no LB e **não chegam ao Nginx nem ao backend**. Por isso não aparecem nos alertas de borda baseados no log do Nginx (ADR 0013); o log do WAF no OCI Logging é a fonte para elas.
-- **Só protege quem passa pelo LB.** Enquanto o DNS apontar para a VM e as portas 80/443 dela estiverem abertas à internet, o WAF pode ser contornado. O corte do DNS e o fechamento da VM são a etapa seguinte (issue #355).
+- **Só protege quem passa pelo LB.** Na data desta decisão o DNS ainda apontava para a VM; o corte e o fechamento das portas 80/443 dela foram feitos em 08/12/2026 (issue #355, runbook seção 4.18), e desde então o acesso web direto à VM não é possível.
 - Risco de falso positivo em tráfego novo (campo de texto livre, planilhas diferentes das testadas). Mitigação: rodar `waf-test.sh ... legit` depois de mudanças de API, olhar o log do WAF após cada uso real e manter o rollback à mão.
 - O teste de taxa (`--rate`) é uma carga leve e deve ser usado de propósito, uma vez, e de uma rede capaz de passar de 1800 requisições por minuto; se não passar, o script avisa "inconclusivo" em vez de falhar.
 
