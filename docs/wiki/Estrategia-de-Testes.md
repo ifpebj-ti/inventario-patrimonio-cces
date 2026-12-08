@@ -13,7 +13,7 @@ Esta página define **o que** o Inventarium testa, **por quê**, **com quais fer
 
 | Dentro do escopo | Fora do escopo (hoje) |
 | --- | --- |
-| API Spring Boot, regras de negócio, autorização, migrations Liquibase | Testes de carga e desempenho (seção 12) |
+| API Spring Boot, regras de negócio, autorização, migrations Liquibase, carga básica (seção 12) | Testes de longa duração (soak) |
 | Interface Next.js: validações, fluxos de tela e controle de acesso | Câmera física e Login com Google reais em teste automatizado |
 | Scripts de CI, Nginx, Compose, Terraform e deploy (testes de configuração) | Teste de usabilidade com usuários finais |
 | Segurança: SAST, dependências, imagens, segredos e DAST | Teste de invasão manual |
@@ -178,7 +178,37 @@ Para ver por pacote e por classe: `backend/build/reports/jacoco/test/html/index.
 
 ## 12. Testes de carga
 
-Esta seção está reservada. Os testes de carga ficam a cargo de outro integrante da equipe e serão descritos aqui (objetivo, cenários, ferramenta, metas e resultados) quando existirem.
+**Objetivo** (marco da UN02): saber se a aplicação suporta carga baixa, média e intensa, onde aparecem os gargalos e qual componente falha primeiro.
+
+**Ferramenta:** [k6](https://k6.io), em container (`grafana/k6`), com os scripts em `tests/load/`. Cada iteração faz exatamente uma requisição, então a taxa configurada é a taxa em req/s.
+
+| Cenário | Taxa | Requisições aproximadas | Observação |
+| --- | --- | --- | --- |
+| `smoke` | 2 req/s, 50 s | 100 | Valida os scripts; roda no CI |
+| `baixa` | 5 req/s, 5 min | 1.500 | Abaixo dos limites de borda |
+| `media` | 15 req/s, 10 min | 9.000 | Abaixo dos limites de borda |
+| `limite` | 28 req/s, 5 min | 8.400 | Acima do limite do Nginx e abaixo do WAF: prova o 429 e o alerta no Discord |
+| `pico` | 5 a 100 req/s | mais de 10.000 | Passa de propósito dos limites: o 429 é esperado |
+| `estresse` | 10 a 200 req/s | cerca de 80.000 se chegar ao fim | Exige a exceção temporária de limite; interrompe sozinho |
+
+**Mix de operações:** sessão 20%, listar inventários 20%, ler item 20%, detalhe do inventário 10%, itens do inventário (até 2.000) 10%, salas 10%, validar planilha de 200 linhas 7% e PDF de 10 etiquetas 3%. **Nada grava dados:** validar item, importar, exportar e enviar e-mail ficam de fora, porque criam auditoria permanente.
+
+**Metas:** p95 das respostas atendidas abaixo de 1,5 s, falhas abaixo de 1% e mais de 99% das respostas como esperado. No `pico`, nenhum erro 5xx. No `estresse`, a execução para quando o p95 passa de 5 s ou as falhas passam de 10%.
+
+**Alertas:** nenhum alerta é silenciado durante os testes; receber os avisos no Discord faz parte do que se quer provar. Esperados: `NginxRateLimitAcionado` no `limite`; `NginxPicoDeRequisicoes` e, se o servidor saturar, os de CPU, latência e pool do banco no `estresse`. O que o WAF bloqueia não chega ao Nginx e não gera alerta, por isso o `pico` pode não avisar nada.
+
+**Como rodar:**
+
+```bash
+export SENHA_GESTOR   # senha da conta teste.gestor, definida antes, nunca no comando
+id=$(node tests/load/dados.mjs preparar <url-da-api> | sed -n 's/^INVENTARIO_ID=//p')
+tests/load/run.sh baixa <url-da-api> "$id"            # JSON e HTML em tests/load/resultados/<data>/
+tests/load/coletar-metricas.sh <ip-da-vm> <inicio> <fim> > tests/load/resultados/<data>/baixa-servidor.json
+node .github/scripts/load/resumo-k6.js tests/load/resultados/<data>
+node tests/load/dados.mjs limpar <url-da-api> "$id"
+```
+
+`<inicio>` e `<fim>` estão no JSON do cenário. O workflow `Load test (smoke)` roda o `smoke` contra um stack efêmero em todo PR que mexe em `tests/load/`; produção só é testada à mão, em janela combinada.
 
 ## 13. Defeitos e responsabilidades
 
@@ -200,7 +230,7 @@ Quem altera comportamento escreve ou atualiza o teste no mesmo PR; PR sem teste 
 | Cobertura do frontend | Sem medição nem meta numérica |
 | Câmera e Login com Google | Só verificados manualmente em produção |
 | Exportação e fórmulas | A planilha é XLSX com células de texto (Apache POI), então valores começando por `=` não viram fórmula; não há teste que prove isso |
-| Testes de carga | Sem execução (seção 12) |
+| Testes de carga | Scripts prontos e validados no CI; execução em produção e relatório pendentes (seção 12) |
 | Navegador | CI usa Chromium e o Windows usa Edge; Firefox e Safari não são testados |
 | Check do ZAP | Não é obrigatório no ruleset |
 
