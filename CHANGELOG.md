@@ -6,6 +6,11 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 ## [Unreleased]
 
+### Security
+
+- Alertas do Code Scanning tratados: sanitização do corpo do PR, OpenTelemetry 1.67.0 (CVE-2026-118259), `cookie` 0.7.2 (CVE-2024-47764) e cabeçalho `X-Powered-By` escondido no Nginx (exige `deploy-nginx.sh`). Justificativas dos demais no Guia de Segurança e Privacidade.
+- Produção: WAF em bloqueio, todo o acesso web pelo Load Balancer (VM sem 80/443 direto) e alertas no Discord.
+
 ### Added
 
 - Documentação: link do protótipo, equipe, backlog e selo de cobertura no README; templates de issue para bug, melhoria e documentação; `CODEOWNERS`.
