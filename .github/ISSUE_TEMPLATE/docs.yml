@@ -1,0 +1,19 @@
+name: Documentacao
+description: Documentacao ausente, errada ou desatualizada.
+title: "docs: "
+body:
+  - type: input
+    id: onde
+    attributes:
+      label: Pagina ou arquivo
+    validations:
+      required: true
+  - type: textarea
+    id: problema
+    attributes:
+      label: O que esta errado ou faltando
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: "Nao inclua senhas, tokens nem dados pessoais. Vulnerabilidades devem ser relatadas em privado: veja SECURITY.md."

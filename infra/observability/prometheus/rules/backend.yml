@@ -1,0 +1,60 @@
+# Alertas do backend (Spring Boot / Micrometer). As rotas /actuator sao ignoradas nas taxas, como nos
+# dashboards, para o health check do proprio sistema nao mascarar nem inflar nada. Os alertas de taxa
+# exigem um minimo de trafego: sem ele, uma unica requisicao falha daria 100% de erro.
+groups:
+  - name: backend
+    rules:
+      - alert: BackendFora
+        expr: max by (vm) (up{job="inventarium-backend"}) == 0
+        for: 1m
+        labels:
+          severity: critical
+          resource: backend
+        annotations:
+          summary: "Backend fora do ar na VM {{ $labels.vm }}"
+          description: "O Prometheus nao consegue ler as metricas do backend ha mais de 1 minuto (container parado, reiniciando ou travado)."
+
+      - alert: BackendErros5xx
+        expr: |
+          100 * sum by (vm) (rate(http_server_requests_seconds_count{job="inventarium-backend",status=~"5..",uri!~"/actuator.*"}[3m]))
+            / sum by (vm) (rate(http_server_requests_seconds_count{job="inventarium-backend",uri!~"/actuator.*"}[3m])) > 5
+          and sum by (vm) (rate(http_server_requests_seconds_count{job="inventarium-backend",uri!~"/actuator.*"}[3m])) > 0.2
+        for: 2m
+        labels:
+          severity: critical
+          resource: backend-erros
+        annotations:
+          summary: "Backend devolvendo erros 5xx"
+          description: "{{ $value | printf \"%.1f\" }}% das respostas do backend foram 5xx nos ultimos 3 minutos (limite: 5%)."
+
+      - alert: BackendLatenciaAlta
+        expr: |
+          histogram_quantile(0.95, sum by (le, vm) (rate(http_server_requests_seconds_bucket{job="inventarium-backend",uri!~"/actuator.*"}[5m]))) > 1.5
+          and sum by (vm) (rate(http_server_requests_seconds_count{job="inventarium-backend",uri!~"/actuator.*"}[5m])) > 0.2
+        for: 3m
+        labels:
+          severity: warning
+          resource: backend-latencia
+        annotations:
+          summary: "Backend lento (p95 acima de 1,5 s)"
+          description: "A latencia p95 do backend esta em {{ $value | printf \"%.2f\" }} s ha mais de 3 minutos."
+
+      - alert: BackendPoolBancoSaturado
+        expr: 100 * max by (vm) (hikaricp_connections_active{job="inventarium-backend"}) / max by (vm) (hikaricp_connections_max{job="inventarium-backend"}) > 90
+        for: 2m
+        labels:
+          severity: warning
+          resource: backend-banco
+        annotations:
+          summary: "Pool de conexoes do banco quase esgotado"
+          description: "{{ $value | printf \"%.0f\" }}% das conexoes do Hikari estao em uso ha mais de 2 minutos; novas requisicoes vao esperar ou falhar."
+
+      - alert: BackendHeapAlto
+        expr: 100 * sum by (vm) (jvm_memory_used_bytes{job="inventarium-backend",area="heap"}) / sum by (vm) (jvm_memory_max_bytes{job="inventarium-backend",area="heap"}) > 90
+        for: 5m
+        labels:
+          severity: warning
+          resource: backend-memoria
+        annotations:
+          summary: "Heap da JVM quase cheio"
+          description: "{{ $value | printf \"%.0f\" }}% do heap da JVM esta em uso ha mais de 5 minutos (risco de OutOfMemoryError e pausas longas do GC)."

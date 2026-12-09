@@ -170,6 +170,29 @@ por `1h`; 429 com `Retry-After`). O envio é síncrono: `200` só depois de o se
 a mensagem, `502` se falhar. Cada exportação e envio, inclusive os recusados, fica em `im_inventory_audit`.
 O contador de envios é em memória: zera ao reiniciar e vale por instância.
 
+**Edição de item e reabertura.** Código, descrição, responsável, valor e sala de um item só mudam
+(`PUT /item/{id}`) com o inventário aberto e o item não validado, e só para administrador e gestor
+do setor; fora disso é `409`. Observações seguem livres. Para corrigir um item validado, o gestor o
+desvalida antes (`PATCH /item/{id}/validate` com `{ "isValid": false }`, que grava
+`VALIDATION_REVOKED` em `im_item_audit`); para corrigir depois do fechamento, reabre o inventário
+(`POST /inventory/{id}/reopen`). Cada edição (`UPDATE_ITEM`) e cada reabertura (`REOPEN_INVENTORY`)
+fica em `im_inventory_audit`, que não tem FK do item, para a trilha não impedir excluir o item.
+
+**Trilha de auditoria.** Três tabelas, todas sem FK para o que auditam (o histórico não impede excluir
+o setor, a sala, o inventário nem o item) e todas com `actor_role` (`ADMIN` ou `MEMBER`, o papel de quem
+agiu no momento do ato). O administrador não pertence a um setor, então `id_actor_sector` fica nulo para
+ele e o papel é o que o identifica; linhas anteriores à coluna ficam com o papel nulo.
+
+| Tabela | O que registra |
+| --- | --- |
+| `im_item_audit` | Conferir, desfazer a conferência, conferência parcial e marcar como não localizado (com FK do item: item com histórico não é excluído). |
+| `im_inventory_audit` | Exportar e enviar a planilha (inclusive recusados), criar, editar, excluir, finalizar e reabrir inventário, incluir, remover, limpar e importar itens, e editar os dados de um item (`UPDATE_ITEM`, com antes e depois). Falha ao gravar vai para o log e não derruba o ato. |
+| `im_admin_audit` | Setor (criar, editar, ativar, desativar, excluir), cargo (criar, editar com as permissões antes e depois, excluir), sala (criar, renomear, excluir), alocação (alocar, trocar o cargo, desalocar), papel de administrador (conceder, retirar) e ativação de usuário. **Falha ao gravar desfaz o ato**: a gravação entra na transação dele. |
+
+Só vira linha o ato que aconteceu e mudou alguma coisa: o recusado (`403`, `400`, `409`) e o que não
+muda nada (mesmo cargo, mesmo nome, ativar quem já está ativo) não geram registro. Login e logout não
+entram na trilha.
+
 **IP do cliente.** Quem enxerga o IP real é o Nginx, por isso o limite por IP é dele: o backend não lê
 o IP no login. Em desenvolvimento, sem Nginx na frente, só vale o bloqueio por usuário.
 `FORWARD_HEADERS_STRATEGY=native` (padrão de produção, com o Nginx sobrescrevendo o

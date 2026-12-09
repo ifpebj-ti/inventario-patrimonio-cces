@@ -71,6 +71,8 @@ class InventoryItemsE2ETest {
     headers.setBearerAuth(
         JWT.create()
             .withIssuer("inventory")
+            .withJWTId(java.util.UUID.randomUUID().toString())
+            .withClaim("ver", 0)
             .withSubject(String.valueOf(userId))
             .withExpiresAt(Instant.now().plus(Duration.ofHours(1)))
             .sign(Algorithm.HMAC256(TEST_SECRET)));
@@ -154,7 +156,7 @@ class InventoryItemsE2ETest {
             + "TOMB-1;Notebook \"Dell\";Maria;R$ 1.234,56;Sala A;Em bom estado\n"
             + "TOMB-2;\"Mesa; grande\";João;10,50;Sala A;\n"
             + "\n"
-            + "TOMB-3;Cadeira;Ana;abc;Sala B;\n";
+            + "TOMB-3;Cadeira;Ana;1500;Sala B;\n";
 
     var response = importCsv(s[0], s[2], csv);
 
@@ -162,6 +164,11 @@ class InventoryItemsE2ETest {
     assertThat(response.getBody().get("successes\n")).isEqualTo(3);
     assertThat(((Number) response.getBody().get("createdRooms")).longValue()).isEqualTo(2);
     assertThat(listItems(s[0], s[2]).getBody()).hasSize(3);
+    // R$ 1.234,56 (com milhar), 10,50 e 1500 chegam como os mesmos centavos em qualquer caminho.
+    assertThat(listItems(s[0], s[2]).getBody().toString())
+        .contains("1.234,56")
+        .contains("10,50")
+        .contains("1.500,00");
   }
 
   @Test
@@ -178,7 +185,7 @@ class InventoryItemsE2ETest {
   @Test
   void importaCsvComTabulacao() {
     long[] s = setup();
-    String csv = "etiqueta\tdetentor\ttombamento\nT-1\tCarlos\tx\n";
+    String csv = "etiqueta\tdetentor\tvalor\nT-1\tCarlos\t10,00\n";
 
     var response = importCsv(s[0], s[2], csv);
 
@@ -186,14 +193,174 @@ class InventoryItemsE2ETest {
   }
 
   @Test
-  void importaCsvComCodigoRepetidoDevolveFalhaParcialOuTotal() {
+  void importaCsvComCodigoRepetidoRecusaAPlanilhaInteiraENadaEImportado() {
     long[] s = setup();
-    String csv = HEADER + "DUP-1;Item;Eu;1,00;Sala A;\nDUP-1;Item de novo;Eu;1,00;Sala A;\n";
+    String csv =
+        HEADER
+            + "OK-1;Item;Eu;1,00;Sala A;\nDUP-1;Item;Eu;1,00;Sala A;\nDUP-1;Item de novo;Eu;1,00;Sala A;\n";
 
     var response = importCsv(s[0], s[2], csv);
 
-    assertThat(response.getStatusCode()).isIn(HttpStatus.PARTIAL_CONTENT, HttpStatus.BAD_REQUEST);
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(response.getBody().get("successes\n")).isEqualTo(0);
     assertThat(response.getBody().get("failures\n")).isEqualTo(1);
+    assertThat(response.getBody().get("failedItems\n").toString())
+        .contains("DUP-1")
+        .contains("Código repetido na planilha")
+        .contains("linha 3");
+    // Nada entrou, nem a linha válida: a importação é tudo ou nada.
+    assertThat(listItems(s[0], s[2]).getBody()).isEmpty();
+  }
+
+  @Test
+  void importaCsvComLinhaInvalidaNaoImportaNenhumItem() {
+    long[] s = setup();
+    String csv =
+        HEADER + "OK-1;Item;Eu;1,00;Sala A;\n" + "C".repeat(31) + ";Item;Eu;1,00;Sala A;\n";
+
+    var response = importCsv(s[0], s[2], csv);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(response.getBody().get("successes\n")).isEqualTo(0);
+    assertThat(listItems(s[0], s[2]).getBody()).isEmpty();
+  }
+
+  @Test
+  void importaCsvComNomeDeSalaLongoDemaisRecusaAPlanilha() {
+    long[] s = setup();
+    String csv = HEADER + "OK-1;Item;Eu;1,00;" + "S".repeat(101) + ";\n";
+
+    var response = importCsv(s[0], s[2], csv);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(response.getBody().get("failedItems\n").toString()).contains("Nome da sala");
+    assertThat(listItems(s[0], s[2]).getBody()).isEmpty();
+  }
+
+  @Test
+  void segundaImportacaoNoMesmoInventarioDevolve409ESemDuplicar() {
+    long[] s = setup();
+    String csv = HEADER + "SEQ-1;Item;Eu;1,00;Sala A;\nSEQ-2;Item;Eu;1,00;Sala A;\n";
+
+    assertThat(importCsv(s[0], s[2], csv).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    var second = importCsv(s[0], s[2], csv);
+
+    assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(listItems(s[0], s[2]).getBody()).hasSize(2);
+  }
+
+  @Test
+  void importaCsvComCodigoOuSalaQueComecamComoFormulaRecusaAPlanilhaENadaEImportado() {
+    long[] s = setup();
+    String csv =
+        HEADER
+            + "=1+1;Item;Eu;1,00;Sala A;\n"
+            + "+SOMA(1,2);Item;Eu;1,00;Sala A;\n"
+            + "-1;Item;Eu;1,00;Sala A;\n"
+            + "@A1;Item;Eu;1,00;Sala A;\n"
+            + "OK-1;Item;Eu;1,00;=cmd;\n"
+            + "OK-2;Item;Eu;1,00;Sala A;\n";
+
+    var validate = postCsv("/inventory/validate-sheet", s[0], "itens.csv", csv);
+    var imported = importCsv(s[0], s[2], csv);
+
+    assertThat(validate.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    String errors = validate.getBody().get("errors").toString();
+    assertThat(errors).contains("line=2", "line=3", "line=4", "line=5", "line=6");
+    assertThat(errors).contains("Código não pode começar com", "Nome da sala não pode começar com");
+    assertThat(errors).doesNotContain("line=7");
+    assertThat(imported.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(listItems(s[0], s[2]).getBody()).isEmpty();
+  }
+
+  @Test
+  void importaCsvAceitaTextoLivreComFormulaENeutralizaSoNaSaida() {
+    long[] s = setup();
+    String csv =
+        HEADER
+            + "FRM-1;=HYPERLINK(1);=cmd;1,00;Sala A;+SOMA(1,2)\n"
+            + "FRM-2;a=b;Eu-Mesmo;1,00;Sala-B;10-20\n";
+
+    assertThat(postCsv("/inventory/validate-sheet", s[0], "itens.csv", csv).getStatusCode())
+        .isEqualTo(HttpStatus.OK);
+    assertThat(importCsv(s[0], s[2], csv).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    assertThat(listItems(s[0], s[2]).getBody()).hasSize(2);
+  }
+
+  @Test
+  void itemAvulsoComCodigoOuSalaQueComecamComoFormulaDevolve400() {
+    long[] s = setup();
+    String url = "/inventory/add-single-item?inventoryId=" + s[2];
+
+    for (String[] bad : new String[][] {{"=1+1", "Sala"}, {"OK-" + System.nanoTime(), "@sala"}}) {
+      var item = new HashMap<String, Object>();
+      item.put("code", bad[0]);
+      item.put("name", "Mesa");
+      item.put("price", "10,00");
+      item.put("locale", bad[1]);
+      var response =
+          restTemplate.exchange(
+              url, HttpMethod.POST, new HttpEntity<>(item, authHeaders(s[0])), String.class);
+      assertThat(response.getStatusCode())
+          .as(bad[0] + "/" + bad[1])
+          .isEqualTo(HttpStatus.BAD_REQUEST);
+      assertThat(response.getBody()).contains("começar com");
+    }
+    assertThat(listItems(s[0], s[2]).getBody()).isEmpty();
+  }
+
+  @Test
+  void validaPlanilhaComCodigoRepetidoDevolveErroNaLinhaRepetida() {
+    long[] s = setup();
+    String csv = HEADER + "DUP-1;Item;Eu;1,00;Sala;\nDUP-1;Item de novo;Eu;1,00;Sala;\n";
+
+    var response = postCsv("/inventory/validate-sheet", s[0], "itens.csv", csv);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(response.getBody().get("errors").toString())
+        .contains("Código repetido na planilha")
+        .contains("linha 2");
+  }
+
+  @Test
+  void importaCsvComValorAusenteOuMalformadoRecusaAPlanilhaENadaEImportado() {
+    long[] s = setup();
+    String csv =
+        HEADER
+            + "OK-1;Item;Eu;1,00;Sala A;\n"
+            + "BAD-1;Item;Eu;abc;Sala A;\n"
+            + "BAD-2;Item;Eu;;Sala A;\n"
+            + "BAD-3;Item;Eu;1,500.00;Sala A;\n"
+            + "BAD-4;Item;Eu;-10;Sala A;\n";
+
+    var response = importCsv(s[0], s[2], csv);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(response.getBody().get("successes\n")).isEqualTo(0);
+    assertThat(response.getBody().get("failures\n")).isEqualTo(4);
+    String failed = response.getBody().get("failedItems\n").toString();
+    assertThat(failed)
+        .contains("BAD-1")
+        .contains("BAD-2")
+        .contains("BAD-3")
+        .contains("BAD-4")
+        .contains("Informe o valor")
+        .contains("Valor inválido");
+    // Nenhum valor virou 0 e nem a linha válida entrou.
+    assertThat(listItems(s[0], s[2]).getBody()).isEmpty();
+  }
+
+  @Test
+  void validaPlanilhaComValorMalformadoDevolveErroNaLinha() {
+    long[] s = setup();
+    String csv = HEADER + "OK-1;Item;Eu;1,00;Sala;\nBAD-1;Item;Eu;12abc;Sala;\n";
+
+    var response = postCsv("/inventory/validate-sheet", s[0], "itens.csv", csv);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(response.getBody().get("errors").toString())
+        .contains("BAD-1")
+        .contains("Valor inválido");
   }
 
   @Test
@@ -280,7 +447,7 @@ class InventoryItemsE2ETest {
     assertThat(listItems(s[0], s[2]).getBody()).hasSize(1);
 
     assertThat(delete(s[0], "/inventory/clear-items?inventoryId=" + s[2]).getStatusCode())
-        .isEqualTo(HttpStatus.NO_CONTENT);
+        .isEqualTo(HttpStatus.OK);
     assertThat(listItems(s[0], s[2]).getBody()).isEmpty();
   }
 
@@ -303,7 +470,7 @@ class InventoryItemsE2ETest {
     item.put("code", "AV-" + System.nanoTime());
     item.put("name", "Impressora");
     item.put("description", "Impressora laser");
-    item.put("price", 50000);
+    item.put("price", "500,00");
     item.put("locale", "Sala Avulsa");
 
     var created =
@@ -318,6 +485,234 @@ class InventoryItemsE2ETest {
 
     assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
     assertThat(details.getStatusCode()).isEqualTo(HttpStatus.OK);
+  }
+
+  @Test
+  void itemAvulsoComCodigoRepetidoNoInventarioDevolve400() {
+    long[] s = setup();
+    var item = new HashMap<String, Object>();
+    item.put("code", "AV-DUP-" + System.nanoTime());
+    item.put("name", "Impressora");
+    item.put("price", "500,00");
+
+    var first =
+        restTemplate.exchange(
+            "/inventory/add-single-item?inventoryId=" + s[2],
+            HttpMethod.POST,
+            new HttpEntity<>(item, authHeaders(s[0])),
+            Map.class);
+    var second =
+        restTemplate.exchange(
+            "/inventory/add-single-item?inventoryId=" + s[2],
+            HttpMethod.POST,
+            new HttpEntity<>(item, authHeaders(s[0])),
+            String.class);
+
+    assertThat(first.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    assertThat(second.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(second.getBody()).contains("Já existe um item com o código");
+    assertThat(listItems(s[0], s[2]).getBody()).hasSize(1);
+  }
+
+  @Test
+  void paginacaoInvalidaDevolve400LegivelESemTextoDoSpringData() {
+    long[] s = setup();
+
+    for (String query :
+        new String[] {
+          "page=-1&pageSize=50", "page=0&pageSize=0", "page=0&pageSize=5001", "page=0&pageSize=abc"
+        }) {
+      var response =
+          restTemplate.exchange(
+              "/inventory/inventory-items?inventoryId=" + s[2] + "&" + query,
+              HttpMethod.GET,
+              new HttpEntity<>(authHeaders(s[0])),
+              String.class);
+
+      assertThat(response.getStatusCode()).as(query).isEqualTo(HttpStatus.BAD_REQUEST);
+      assertThat(response.getHeaders().getContentType().toString())
+          .as(query)
+          .contains("application/problem+json");
+      assertThat(response.getBody()).as(query).doesNotContain("Page index", "Page size");
+    }
+
+    var limit =
+        restTemplate.exchange(
+            "/inventory/inventory-items?inventoryId=" + s[2] + "&page=0&pageSize=2000",
+            HttpMethod.GET,
+            new HttpEntity<>(authHeaders(s[0])),
+            List.class);
+    assertThat(limit.getStatusCode()).isEqualTo(HttpStatus.OK);
+  }
+
+  @Test
+  void itemAvulsoComCargaInvalidaNaoVazaNomeDeEntidadeNoCorpo() {
+    long[] s = setup();
+    var item = new HashMap<String, Object>();
+    item.put("code", "X".repeat(500));
+    item.put("name", "Mesa");
+    item.put("price", "10,00");
+
+    var response =
+        restTemplate.exchange(
+            "/inventory/add-single-item?inventoryId=" + s[2],
+            HttpMethod.POST,
+            new HttpEntity<>(item, authHeaders(s[0])),
+            String.class);
+
+    assertThat(
+            response.getStatusCode().is4xxClientError()
+                || response.getStatusCode().is5xxServerError())
+        .isTrue();
+    assertThat(response.getBody())
+        .doesNotContain("clp.inventory.model")
+        .doesNotContain("org.hibernate")
+        .doesNotContain("Error adding item")
+        .doesNotContain("PSQLException");
+  }
+
+  private ResponseEntity<String> addSingle(long[] s, String code) {
+    var item = new HashMap<String, Object>();
+    item.put("code", code);
+    item.put("name", "Mesa");
+    item.put("price", "10,00");
+    return restTemplate.exchange(
+        "/inventory/add-single-item?inventoryId=" + s[2],
+        HttpMethod.POST,
+        new HttpEntity<>(item, authHeaders(s[0])),
+        String.class);
+  }
+
+  private ResponseEntity<String> editCode(long adminId, Map<?, ?> item, String newCode) {
+    var body = new HashMap<String, Object>();
+    body.put("id", item.get("id"));
+    body.put("code", newCode);
+    body.put("description", "Mesa");
+    body.put("responsible", "Maria");
+    body.put("price", "10,00");
+    body.put("isValid", false);
+    return restTemplate.exchange(
+        "/item/" + item.get("id"),
+        HttpMethod.PUT,
+        new HttpEntity<>(body, authHeaders(adminId)),
+        String.class);
+  }
+
+  private Map<?, ?> itemWithCode(long[] s, String code) {
+    for (Object o : listItems(s[0], s[2]).getBody()) {
+      if (code.equals(((Map<?, ?>) o).get("code"))) {
+        return (Map<?, ?>) o;
+      }
+    }
+    throw new AssertionError("item " + code + " não encontrado");
+  }
+
+  @Test
+  void itemAvulsoAparaEORepetidoComEspacoNaPontaEhRecusado() {
+    long[] s = setup();
+
+    assertThat(addSingle(s, "DUP-CODE").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    var spaced = addSingle(s, "DUP-CODE ");
+    var padded = addSingle(s, "  PAD-1  ");
+
+    assertThat(spaced.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(spaced.getBody()).contains("Já existe um item com o código 'DUP-CODE'");
+    assertThat(padded.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    assertThat(itemWithCode(s, "PAD-1")).isNotNull();
+    assertThat(listItems(s[0], s[2]).getBody()).hasSize(2);
+  }
+
+  @Test
+  void editarOCodigoParaODeOutroItemDevolve409ENadaMuda() {
+    long[] s = setup();
+    addSingle(s, "ED-A");
+    addSingle(s, "ED-B");
+    Map<?, ?> a = itemWithCode(s, "ED-A");
+
+    var response = editCode(s[0], a, "ED-B");
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(response.getBody()).contains("Já existe um item com o código 'ED-B'");
+    assertThat(itemWithCode(s, "ED-A")).isNotNull();
+  }
+
+  @Test
+  void editarMantendoOCodigoOuTrocandoParaUmCodigoLivreFunciona() {
+    long[] s = setup();
+    addSingle(s, "ED-C");
+    Map<?, ?> c = itemWithCode(s, "ED-C");
+
+    assertThat(editCode(s[0], c, "ED-C").getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(editCode(s[0], c, "  ED-NOVO ").getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(itemWithCode(s, "ED-NOVO")).isNotNull();
+  }
+
+  @Test
+  void editarComCodigoInvalidoDevolve400() {
+    long[] s = setup();
+    addSingle(s, "ED-D");
+    Map<?, ?> d = itemWithCode(s, "ED-D");
+
+    for (String bad : new String[] {"", "   ", "X".repeat(31), "=1+1", "@A1"}) {
+      assertThat(editCode(s[0], d, bad).getStatusCode())
+          .as("código '%s'", bad)
+          .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+    assertThat(itemWithCode(s, "ED-D")).isNotNull();
+  }
+
+  @Test
+  void duasEdicoesSimultaneasParaOMesmoCodigoUmaPassaEAOutraDa409() throws Exception {
+    long[] s = setup();
+    for (int i = 0; i < 6; i++) {
+      addSingle(s, "RC-" + i);
+    }
+    var pool = java.util.concurrent.Executors.newFixedThreadPool(6);
+    try {
+      List<java.util.concurrent.Callable<Integer>> calls = new java.util.ArrayList<>();
+      for (int i = 0; i < 6; i++) {
+        Map<?, ?> item = itemWithCode(s, "RC-" + i);
+        calls.add(() -> editCode(s[0], item, "RC-ALVO").getStatusCode().value());
+      }
+      Map<Integer, Integer> statuses = new HashMap<>();
+      for (var future : pool.invokeAll(calls)) {
+        statuses.merge(future.get(), 1, Integer::sum);
+      }
+      assertThat(statuses).containsOnlyKeys(200, 409);
+      assertThat(statuses.get(200)).isEqualTo(1);
+    } finally {
+      pool.shutdown();
+    }
+  }
+
+  @Test
+  void itemAvulsoRecusaValorAusenteOuMalformadoESalvaOValorEmReais() {
+    long[] s = setup();
+    String url = "/inventory/add-single-item?inventoryId=" + s[2];
+
+    for (String bad : new String[] {null, "", "abc", "-5", "1,500.00", "10,999"}) {
+      var item = new HashMap<String, Object>();
+      item.put("code", "VAL-" + System.nanoTime());
+      item.put("name", "Mesa");
+      if (bad != null) {
+        item.put("price", bad);
+      }
+      var response =
+          restTemplate.exchange(
+              url, HttpMethod.POST, new HttpEntity<>(item, authHeaders(s[0])), String.class);
+      assertThat(response.getStatusCode()).as("valor %s", bad).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+    assertThat(listItems(s[0], s[2]).getBody()).isEmpty();
+
+    var ok = new HashMap<String, Object>();
+    ok.put("code", "VAL-OK");
+    ok.put("name", "Mesa");
+    ok.put("price", "R$ 1.500,00");
+    var created =
+        restTemplate.exchange(
+            url, HttpMethod.POST, new HttpEntity<>(ok, authHeaders(s[0])), Map.class);
+    assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    assertThat(created.getBody().get("price").toString()).contains("1.500,00");
   }
 
   @Test
@@ -353,7 +748,7 @@ class InventoryItemsE2ETest {
   }
 
   @Test
-  void inventarioInexistenteDevolve400NaAtualizacaoE404NaExclusao() {
+  void inventarioInexistenteDevolve404ParaOAdministradorNaAtualizacaoENaExclusao() {
     long admin = adminId();
     var update = new HashMap<String, Object>();
     update.put("name", "X");
@@ -368,8 +763,9 @@ class InventoryItemsE2ETest {
             new HttpEntity<>(update, authHeaders(admin)),
             Map.class);
 
-    // Hoje o PUT de um inventário que não existe responde 400 (o service lança RuntimeException).
-    assertThat(put.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    // Para o administrador, que enxerga tudo, inexistente é 404 (antes o PUT dava 400). Quem não é
+    // administrador recebe 403, igual ao inventário de outro setor (ExistenceOracleE2ETest).
+    assertThat(put.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     assertThat(delete(admin, "/inventory/999999").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
   }
 

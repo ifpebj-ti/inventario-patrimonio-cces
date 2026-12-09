@@ -23,7 +23,7 @@ public record ItemDto(
         String responsible,
     @Schema(
             description =
-                "Preço já formatado em reais (R$), calculado a partir dos centavos armazenados.",
+                "Preço já formatado em reais (R$), calculado a partir dos centavos armazenados. Na edição (PUT) é obrigatório e aceita o mesmo texto que a listagem devolve e os formatos 4500, 4500,50, 4500.50, 4.500 e 4.500,00 (até duas casas decimais, sem sinal); ausente ou malformado devolve 400 e o preço não muda.",
             example = "R$ 4.500,00")
         String price,
     @Schema(
@@ -40,16 +40,29 @@ public record ItemDto(
         String foundRoomName,
     @Schema(description = "Verdadeiro quando foi validado numa sala diferente da cadastrada.")
         boolean divergent,
-    @Schema(description = "Se o item já foi validado no inventário.") boolean isValid,
+    @Schema(description = "Se o item foi validado (encontrado e conferido) no inventário.")
+        boolean isValid,
     @Schema(
-            description = "Data e hora da validação (ISO-8601); nulo se não validado.",
+            description =
+                "Situação do item: PENDENTE (ainda não conferido), VALIDADO ou NAO_LOCALIZADO (conferido e não encontrado). O inventário só é finalizado sem itens PENDENTE. Na edição (PUT) é ignorada: a situação muda por PATCH /item/{id}/validate e PATCH /item/{id}/not-found.",
+            example = "PENDENTE",
+            allowableValues = {"PENDENTE", "VALIDADO", "NAO_LOCALIZADO"})
+        String validationStatus,
+    @Schema(
+            description =
+                "Data e hora da conferência (ISO-8601): validação ou marcação como não localizado; nulo se pendente.",
             example = "2026-11-10T09:15:00")
         String validatedAt,
     @Schema(
             description = "Identificador (UUID) gravado no QR Code da etiqueta.",
             example = "3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f")
         String qrCode,
-    @Schema(description = "Observações do item.") List<ObservationDto> observations) {
+    @Schema(description = "Observações do item.") List<ObservationDto> observations,
+    @Schema(
+            description =
+                "Versão das observações. Sobe a cada mudança nelas; PATCH /item/{id}/notes a exige no cabeçalho If-Match. Ignorada no PUT.",
+            example = "3")
+        long notesVersion) {
 
   public static ItemDto from(Item item) {
     NumberFormat currencyFormat = NumberFormat.getCurrencyInstance(new Locale("pt", "BR"));
@@ -81,8 +94,10 @@ public record ItemDto(
         item.foundRoom() != null ? item.foundRoom().name() : null,
         item.divergent(),
         item.isValid(),
+        item.validationStatus().name(),
         item.validatedAt() != null ? item.validatedAt().toString() : null,
         item.qrCode(),
-        observationsDto);
+        observationsDto,
+        item.notesVersion());
   }
 }

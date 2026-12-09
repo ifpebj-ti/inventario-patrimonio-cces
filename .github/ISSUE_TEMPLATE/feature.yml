@@ -1,0 +1,25 @@
+name: Melhoria
+description: Funcionalidade nova ou melhoria.
+title: "feat: "
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Qual problema isto resolve
+    validations:
+      required: true
+  - type: textarea
+    id: proposta
+    attributes:
+      label: O que voce propoe
+    validations:
+      required: true
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Criterios de aceite
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: "Nao inclua senhas, tokens nem dados pessoais. Vulnerabilidades devem ser relatadas em privado: veja SECURITY.md."

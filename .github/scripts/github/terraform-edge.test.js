@@ -153,11 +153,11 @@ test("the LB idle timeout stays below the Nginx keepalive so the LB never reuses
   assert.match(variable, /var\.lb_idle_timeout_seconds < 350/);
 });
 
-test("the WAF is attached to the LB and starts in detection (CHECK), switching to block only by variable", () => {
+test("the WAF is attached to the LB and blocks by default (ADR 0014), with DETECTION (CHECK) as the way back", () => {
   const waf = code("waf.tf");
   const mode = block(code("variables.tf"), 'variable "waf_mode"');
 
-  assert.match(mode, /default\s*=\s*"DETECTION"/);
+  assert.match(mode, /default\s*=\s*"BLOCK"/);
   assert.match(mode, /contains\(\["DETECTION",\s*"BLOCK"\],\s*var\.waf_mode\)/);
   assert.match(waf, /waf_protect_action\s*=\s*var\.waf_mode == "BLOCK" \? "block" : "check"/);
   assert.match(waf, /waf_rate_action\s*=\s*var\.waf_mode == "BLOCK" \? "rate_limit" : "check"/);
@@ -233,4 +233,19 @@ test("certificate rotation IAM: 'use' (never 'manage'), opt-in, reusing the VM d
 
 test("the observability ports map keeps the format that observability-compose.test.js parses", () => {
   assert.match(code("locals.tf"), /observability_stack_ports = \{[\s\S]*?\}/);
+});
+
+test("the WAF rate limit exemption is empty by default, single-address and never skips protection rules", () => {
+  const variable = block(code("variables.tf"), 'variable "waf_rate_limit_exempt_cidrs"');
+  assert.match(variable, /default\s*=\s*\[\]/);
+  assert.ok(variable.includes("/32$"), "a validacao exige /32");
+  const waf = code("waf.tf");
+  const rateLimit = block(waf, "request_rate_limiting");
+  assert.match(rateLimit, /!address_in\(connection\.source\.address/);
+  // O provedor da OCI trata null como "manter o valor atual": a condicao tem de ser sempre enviada, senao
+  // esvaziar a lista nao remove a excecao.
+  assert.doesNotMatch(rateLimit, /condition(_language)?\s*=[^\n]*\bnull\b/);
+  assert.match(rateLimit, /condition_language\s*=\s*"JMESPATH"/);
+  assert.match(rateLimit, /length\(var\.waf_rate_limit_exempt_cidrs\) > 0 \? var\.waf_rate_limit_exempt_cidrs : \["192\.0\.2\.1\/32"\]/);
+  assert.doesNotMatch(block(waf, "request_protection {"), /waf_rate_limit_exempt_cidrs/);
 });

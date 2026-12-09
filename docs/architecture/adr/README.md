@@ -44,6 +44,12 @@ Um ADR não deve ser reescrito para esconder uma decisao antiga. Caso a decisao 
 | [0007](./0007-stack-de-observabilidade-na-vm-privada.md) | Stack de observabilidade e SonarQube na VM privada | Accepted |
 | [0008](./0008-grafana-publico-com-login.md) | Grafana público na internet com login obrigatório | Accepted |
 | [0009](./0009-load-balancer-e-waf-da-oci.md) | Load Balancer e WAF da OCI na frente da aplicação | Accepted |
+| [0010](./0010-gates-bloqueantes-de-semgrep-e-cobertura.md) | Gates bloqueantes de Semgrep e de cobertura de testes na CI | Accepted |
+| [0011](./0011-dast-com-owasp-zap.md) | DAST com OWASP ZAP no fim da esteira | Accepted |
+| [0012](./0012-gate-bloqueante-no-scan-ativo-do-zap.md) | Gate bloqueante no scan ativo do OWASP ZAP | Accepted |
+| [0013](./0013-alertas-com-alertmanager-e-discord.md) | Alertas com Prometheus, Alertmanager e Discord | Accepted |
+| [0014](./0014-waf-em-modo-bloqueio.md) | WAF da OCI em modo bloqueio | Accepted |
+| [0015](./0015-teste-de-carga-em-producao-com-excecao-temporaria.md) | Teste de carga em produção com exceção temporária de limite | Accepted |
 
 ## Template
 

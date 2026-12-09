@@ -2,49 +2,52 @@
 
 ## Propósito
 
-O Inventarium é uma aplicação web para realizar a gestão e a conferência de patrimônios institucionais. Ela permite autenticar usuários institucionais, criar inventários, importar seus itens por planilha, consultar e atualizar os dados dos bens, registrar observações, validar planilhas e exportar ou encaminhar o resultado por e-mail.
+O Inventarium é uma aplicação web para a gestão e a conferência de patrimônios institucionais: criar inventários por setor, importar itens por planilha, conferir os bens (inclusive lendo o código pela câmera), registrar observações, manter a trilha de auditoria e exportar ou enviar o resultado por e-mail.
 
-O diagrama abaixo apresenta o sistema como uma única caixa e mostra as pessoas e os sistemas externos que interagem com ele. Ele não descreve telas, classes nem tecnologias internas; esses detalhes aparecem nos níveis de [containers](C4-Containers) e [componentes](C4-Componentes).
+Este diagrama mostra o sistema como uma caixa, as pessoas e os sistemas externos. Os detalhes internos estão nos níveis de [containers](C4-Containers) e [componentes](C4-Componentes).
 
 ```mermaid
 flowchart LR
-    adminOrg["Administrador da instituição\nPerfil de negócio planejado"]
-    adminSetor["Administrador do setor\nPerfil de negócio planejado"]
-    operador["Operador de tombamento\nUsuário autenticado"]
-    sistema["Inventarium\nGestão e conferência patrimonial"]
-    google["Google Identity Services\nAutenticação"]
-    smtp["Servidor SMTP do Gmail\nEnvio de planilhas"]
-    planilhas["Planilhas CSV / XLSX\nImportação CSV e exportação XLSX"]
-    github["GitHub\nCódigo, CI/CD e publicação da wiki"]
+    admin["Administrador do sistema"]
+    gestor["Gestor de setor"]
+    operador["Operador e Consulta"]
+    equipe["Equipe de operação"]
+    borda["Borda na OCI<br/>Load Balancer + WAF"]
+    sistema["Inventarium<br/>Gestão e conferência patrimonial"]
+    google["Google Identity Services"]
+    smtp["Servidor SMTP do Gmail"]
+    discord["Discord<br/>Canal de alertas"]
+    github["GitHub<br/>Código, CI/CD, imagens e Wiki"]
 
-    adminOrg -->|"administra estrutura organizacional"| sistema
-    adminSetor -->|"acompanha inventários e pendências"| sistema
-    operador -->|"importa, consulta, altera e confere itens"| sistema
+    admin -->|"HTTPS"| borda
+    gestor -->|"HTTPS"| borda
+    operador -->|"HTTPS"| borda
+    borda -->|"tráfego filtrado"| sistema
     sistema -->|"valida ID token"| google
-    sistema -->|"envia planilha exportada"| smtp
-    sistema <-->|"importa, valida e exporta"| planilhas
-    github -.->|"versiona e publica documentação"| sistema
+    sistema -->|"envia planilha"| smtp
+    sistema -->|"alertas"| discord
+    discord -->|"avisa"| equipe
+    github -->|"publica imagens e aciona o deploy"| sistema
 ```
 
 ## Pessoas e responsabilidades
 
-| Pessoa | Objetivo no produto | Situação no código atual |
-| --- | --- | --- |
-| Administrador da instituição | Manter organizações, setores, perfis, permissões e a visão institucional dos patrimônios. | A API já possui operações para organizações, setores, perfis, permissões e atribuição de perfil/setor ao usuário. A interface administrativa e a restrição por perfil ainda não estão evidenciadas no frontend nem aplicadas pelo backend. |
-| Administrador do setor | Acompanhar os inventários do setor, distribuir atividades e tratar pendências. | É um papel previsto pelo modelo de negócio. O vínculo usuário–setor existe, porém o escopo do setor ainda não limita as consultas e alterações de inventários. |
-| Operador de tombamento | Executar o levantamento: importar itens, localizar um patrimônio, registrar observações e confirmar a conferência. | O fluxo de inventário, item, observações e validação já está disponível na aplicação web. A leitura de código de barras é requisito futuro; não há integração de câmera/leitor no repositório. |
+O acesso é decidido pelo backend: o administrador vê e gerencia tudo; os demais dependem do **cargo na alocação em cada setor**, então a mesma pessoa pode ser gestora em um setor e só consultar outro. As permissões de cada cargo são dados editáveis.
+
+| Pessoa | O que faz |
+| --- | --- |
+| Administrador do sistema | Mantém setores, cargos, permissões, salas, alocações e usuários; vê todos os inventários. |
+| Gestor de setor (`MANAGE_SECTOR`) | Cria e gerencia os inventários do setor e aloca pessoas em cargos sem gestão. |
+| Operador (`MANAGE_ITEM`) | Confere itens e registra observações, sem criar nem finalizar inventários. |
+| Consulta (`VIEW_SECTOR`) | Lê inventários, itens e observações do setor, sem alterar. |
+| Equipe de operação | Recebe os alertas no Discord e opera a infraestrutura. |
 
 ## Sistemas externos e fronteiras
 
-| Sistema externo | Integração | Finalidade |
+| Sistema | Integração | Finalidade |
 | --- | --- | --- |
-| Google Identity Services | O frontend obtém um ID token; a API o valida antes de criar ou localizar o usuário local e emitir o JWT próprio. | Login institucional sem senha local. |
-| Gmail SMTP | A API usa o envio de e-mail do Spring para encaminhar uma planilha XLSX como anexo. | Compartilhar o resultado de um inventário. |
-| Planilhas CSV / XLSX | CSV enviado pelo usuário para validação e importação; XLSX gerado pela API para exportação e e-mail. Não é um serviço remoto. | Carga, validação, exportação e compartilhamento de dados patrimoniais. |
-| GitHub | Repositório, pull requests, validações de CI/CD, releases e sincronização da wiki. | Suportar a engenharia e a publicação da documentação; não participa do fluxo de uso do patrimônio em tempo de execução. |
-
-## Estado atual e evolução planejada
-
-O modelo persistido já contém **organização**, **setor** (inclusive setor pai), **perfil**, **permissão** e a associação de perfil e setor a um usuário. No entanto, a cadeia de segurança atual autentica o JWT e protege as rotas apenas no nível “usuário autenticado”: o `SecurityFilter` cria a autenticação sem authorities, e os controladores administrativos registram explicitamente que a restrição por permissão será implementada depois. Portanto, os três perfis deste diagrama representam o comportamento de negócio desejado, não uma garantia de autorização já imposta pela aplicação.
-
-Da mesma forma, a auditoria de tombamentos — identificar quem realizou uma ação, em qual item e quando — está definida como requisito e ainda precisa de uma estrutura de eventos/histórico própria. Hoje há `createdAt` e `updatedAt` em algumas entidades e `validatedAt` no item, mas não há registro completo do autor e da ação de auditoria.
+| Load Balancer e WAF da OCI | Todo acesso web passa por eles antes de chegar à VM. | Terminar o TLS, bloquear ataques conhecidos e limitar requisições por IP. |
+| Google Identity Services | O frontend obtém um ID token, validado pela API antes de emitir o JWT próprio. | Login institucional. |
+| Gmail SMTP | A API envia a planilha XLSX como anexo. | Compartilhar resultados. |
+| Discord | O Alertmanager envia os alertas por webhook. | Avisar a equipe de incidentes. |
+| GitHub | Repositório, CI/CD, releases, imagens no GHCR e Wiki. | Entrega e documentação. |

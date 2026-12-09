@@ -1,13 +1,16 @@
 package clp.inventory.controller;
 
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.dto.EmailRequestDto;
 import clp.inventory.dto.ItemDto;
+import clp.inventory.dto.MarkNotFoundRequest;
 import clp.inventory.dto.ObservationDto;
 import clp.inventory.dto.ValidateItemRequest;
 import clp.inventory.model.Item;
 import clp.inventory.service.ItemService;
 import clp.inventory.service.SheetShareService;
 import clp.inventory.service.generatePdf.ItemPdfService;
+import clp.inventory.utils.UserIds;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -62,17 +65,13 @@ public class ItemController {
           List<Long> ids,
       HttpServletRequest request) {
     itemService.requireItemsView(ids, actingUserId(request));
-    try {
-      byte[] pdf = itemPdfService.generateItemPdf(ids);
+    byte[] pdf = itemPdfService.generateItemPdf(ids);
 
-      HttpHeaders headers = new HttpHeaders();
-      headers.setContentType(MediaType.APPLICATION_PDF);
-      headers.setContentDispositionFormData("filename", "etiquetas.pdf");
+    HttpHeaders headers = new HttpHeaders();
+    headers.setContentType(MediaType.APPLICATION_PDF);
+    headers.setContentDispositionFormData("filename", "etiquetas.pdf");
 
-      return new ResponseEntity<>(pdf, headers, HttpStatus.OK);
-    } catch (Exception e) {
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-    }
+    return new ResponseEntity<>(pdf, headers, HttpStatus.OK);
   }
 
   @Operation(summary = "Buscar item por id", description = "Exige enxergar o inventário do item.")
@@ -94,7 +93,7 @@ public class ItemController {
   @Operation(
       summary = "Atualizar item",
       description =
-          "O id do caminho precisa ser igual ao do corpo. Exige poder operar o inventário (administrador, gestor ou MANAGE_ITEM). Alterar o estado de validação de um item não é permitido depois que o inventário é finalizado.")
+          "O id do caminho precisa ser igual ao do corpo. Exige poder operar o inventário (administrador, gestor ou MANAGE_ITEM). Código, descrição, responsável, valor e sala só mudam para administrador ou gestor do setor, com o inventário aberto e o item não validado (409 caso contrário; para corrigir um item validado, desvalide antes). Cada edição é registrada na auditoria (UPDATE_ITEM). Alterar isValid segue as regras de PATCH /item/{id}/validate. Observações têm endpoint próprio e continuam livres.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
@@ -102,10 +101,15 @@ public class ItemController {
         content = @Content(schema = @Schema(implementation = ItemDto.class))),
     @ApiResponse(
         responseCode = "400",
-        description = "Id do caminho diferente do id do corpo, ou corpo inválido.",
+        description =
+            "Id do caminho diferente do id do corpo, corpo inválido, ou código novo vazio, com mais de 30 caracteres ou começando com =, +, - ou @.",
         content = @Content),
     @ApiResponse(responseCode = "404", description = "Item não encontrado.", content = @Content),
-    @ApiResponse(responseCode = "409", description = "Inventário finalizado.", content = @Content)
+    @ApiResponse(
+        responseCode = "409",
+        description =
+            "Inventário finalizado, item validado, ou código novo já usado por outro item do inventário.",
+        content = @Content)
   })
   @PutMapping("/{id}")
   public ResponseEntity<ItemDto> updateItem(
@@ -119,9 +123,9 @@ public class ItemController {
   }
 
   @Operation(
-      summary = "Validar item",
+      summary = "Validar ou desvalidar item",
       description =
-          "Marca o item como validado na sala informada e registra a auditoria (sala encontrada x cadastrada e se divergem). Em setor que tem salas, roomId é obrigatório; em setor sem salas pode ser omitido. Se o usuário não é alocado ao setor do inventário (e não é administrador), a validação é parcial e fica pendente do setor de destino. Validar de novo um item já validado só gera novo registro se a sala for outra. Não é permitido com o inventário finalizado.")
+          "Com o corpo omitido ou isValid true, marca o item como validado na sala informada e registra a auditoria (sala encontrada x cadastrada e se divergem). Em setor que tem salas, roomId é obrigatório; em setor sem salas pode ser omitido. Se o usuário não é alocado ao setor do inventário (e não é administrador), a validação é parcial e fica pendente do setor de destino. Validar de novo um item já validado só gera novo registro se a sala for outra. Com isValid false, desvalida o item ou desfaz a marcação de não localizado, voltando-o a PENDENTE: só administrador ou gestor do setor, com o inventário aberto e o item conferido, e registra a auditoria (VALIDATION_REVOKED). Um item marcado como não localizado não pode ser validado direto (409): o gestor desfaz antes. Nenhuma das duas é permitida com o inventário finalizado.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
@@ -132,8 +136,16 @@ public class ItemController {
         description =
             "roomId ausente em setor com salas, ou sala que não é do setor do inventário.",
         content = @Content),
+    @ApiResponse(
+        responseCode = "403",
+        description = "Desvalidar sem ser administrador nem gestor do setor.",
+        content = @Content),
     @ApiResponse(responseCode = "404", description = "Item não encontrado.", content = @Content),
-    @ApiResponse(responseCode = "409", description = "Inventário finalizado.", content = @Content)
+    @ApiResponse(
+        responseCode = "409",
+        description =
+            "Inventário finalizado, desvalidar um item pendente, ou validar um item marcado como não localizado.",
+        content = @Content)
   })
   @PatchMapping("/{id}/validate")
   public ResponseEntity<ItemDto> validateItem(
@@ -142,32 +154,114 @@ public class ItemController {
           @RequestBody(required = false)
           ValidateItemRequest body,
       HttpServletRequest request) {
-    Item validated =
-        itemService.validateItem(id, actingUserId(request), body != null ? body.roomId() : null);
+    long userId = actingUserId(request);
+    if (body != null && Boolean.FALSE.equals(body.isValid())) {
+      return ResponseEntity.ok(ItemDto.from(itemService.invalidateItem(id, userId)));
+    }
+    Item validated = itemService.validateItem(id, userId, body != null ? body.roomId() : null);
     return ResponseEntity.ok(ItemDto.from(validated));
+  }
+
+  @Operation(
+      summary = "Marcar item como não localizado",
+      description =
+          "Para o item que não foi encontrado na conferência. Exige o motivo (reason), que fica na auditoria (MARKED_NOT_FOUND) e vira uma observação do item. Exige poder operar o inventário, com o inventário aberto e o item PENDENTE. O item conta como conferido para finalizar o inventário, mas não como validado. Para desfazer, administrador ou gestor do setor usa PATCH /item/{id}/validate com isValid false, que volta o item a PENDENTE.")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Item marcado como não localizado.",
+        content = @Content(schema = @Schema(implementation = ItemDto.class))),
+    @ApiResponse(
+        responseCode = "400",
+        description = "Motivo ausente, em branco ou com mais de 255 caracteres.",
+        content = @Content),
+    @ApiResponse(
+        responseCode = "403",
+        description = "Sem permissão para operar o inventário.",
+        content = @Content),
+    @ApiResponse(responseCode = "404", description = "Item não encontrado.", content = @Content),
+    @ApiResponse(
+        responseCode = "409",
+        description = "Inventário finalizado, ou item que não está pendente.",
+        content = @Content)
+  })
+  @PatchMapping("/{id}/not-found")
+  public ResponseEntity<ItemDto> markItemNotFound(
+      @PathVariable Long id, @RequestBody MarkNotFoundRequest body, HttpServletRequest request) {
+    return ResponseEntity.ok(
+        ItemDto.from(itemService.markNotFound(id, actingUserId(request), body.reason())));
   }
 
   @Operation(
       summary = "Substituir observações do item",
       description =
-          "Recebe a lista completa de observações do item, que substitui a atual. Exige poder operar o inventário (administrador, gestor ou MANAGE_ITEM).")
+          "Recebe a lista completa de observações do item, que substitui a atual. Exige poder operar o inventário (administrador, gestor ou MANAGE_ITEM). O cabeçalho If-Match é obrigatório e leva a versão das observações que o cliente viu (notesVersion do item, com ou sem aspas): se outra pessoa alterou as observações desde então, nada é gravado e a resposta é 409; sem o cabeçalho, 428. A resposta traz o item com a nova notesVersion e o ETag. Conteúdo em branco é ignorado; cada observação tem até 1000 caracteres e o item, até 50.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
         description = "Item com as observações atualizadas.",
         content = @Content(schema = @Schema(implementation = ItemDto.class))),
-    @ApiResponse(responseCode = "404", description = "Item não encontrado.", content = @Content)
+    @ApiResponse(
+        responseCode = "400",
+        description =
+            "If-Match malformado, ou lista inválida (observação sem content, acima de 1000 caracteres, ou mais de 50).",
+        content = @Content),
+    @ApiResponse(responseCode = "404", description = "Item não encontrado.", content = @Content),
+    @ApiResponse(
+        responseCode = "409",
+        description =
+            "As observações foram alteradas por outra pessoa (versão do If-Match desatualizada). Nada é gravado.",
+        content = @Content),
+    @ApiResponse(
+        responseCode = "428",
+        description = "Cabeçalho If-Match ausente.",
+        content = @Content)
   })
   @PatchMapping("/{id}/notes")
   public ResponseEntity<ItemDto> updateItemNotes(
       @PathVariable Long id,
+      @Parameter(
+              description = "Versão das observações que o cliente viu (notesVersion do item).",
+              example = "\"3\"")
+          @RequestHeader(value = HttpHeaders.IF_MATCH, required = false)
+          String ifMatch,
       @io.swagger.v3.oas.annotations.parameters.RequestBody(
               description = "Lista completa de observações.")
           @RequestBody
           List<ObservationDto> notesList,
       HttpServletRequest request) {
-    Item updatedItem = itemService.updateItemNotes(id, notesList, actingUserId(request));
-    return ResponseEntity.ok(ItemDto.from(updatedItem));
+    Long expectedVersion = parseNotesVersion(ifMatch);
+    Item updatedItem =
+        itemService.updateItemNotes(id, expectedVersion, notesList, actingUserId(request));
+    return ResponseEntity.ok()
+        .eTag(String.valueOf(updatedItem.notesVersion()))
+        .body(ItemDto.from(updatedItem));
+  }
+
+  /**
+   * Lê o If-Match: {@code "3"}, {@code 3} ou {@code W/"3"}. Ausente devolve nulo (o serviço
+   * responde 428 depois de conferir a permissão); malformado é 400.
+   */
+  private static Long parseNotesVersion(String ifMatch) {
+    if (ifMatch == null || ifMatch.isBlank()) {
+      return null;
+    }
+    String value = ifMatch.trim();
+    if (value.startsWith("W/")) {
+      value = value.substring(2);
+    }
+    if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+      value = value.substring(1, value.length() - 1);
+    }
+    try {
+      long version = Long.parseLong(value);
+      if (version >= 0) {
+        return version;
+      }
+    } catch (NumberFormatException ignored) {
+      // cai no erro abaixo
+    }
+    throw new InvalidInputException("O cabeçalho If-Match deve trazer a notesVersion do item.");
   }
 
   @Operation(
@@ -198,23 +292,19 @@ public class ItemController {
           long inventoryId,
       HttpServletRequest request) {
     itemService.requireInventoryView(inventoryId, actingUserId(request));
-    try {
-      byte[] pdf = itemPdfService.generateAllItemsPdf(inventoryId);
+    byte[] pdf = itemPdfService.generateAllItemsPdf(inventoryId);
 
-      HttpHeaders headers = new HttpHeaders();
-      headers.setContentType(MediaType.APPLICATION_PDF);
-      headers.setContentDispositionFormData("filename", "etiquetas.pdf");
+    HttpHeaders headers = new HttpHeaders();
+    headers.setContentType(MediaType.APPLICATION_PDF);
+    headers.setContentDispositionFormData("filename", "etiquetas.pdf");
 
-      return new ResponseEntity<>(pdf, headers, HttpStatus.OK);
-    } catch (Exception e) {
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-    }
+    return new ResponseEntity<>(pdf, headers, HttpStatus.OK);
   }
 
   @Operation(
       summary = "Exportar planilha do inventário",
       description =
-          "Baixa o patrimônio do inventário em Excel (patrimonio.xlsx). A planilha traz o responsável e o valor de todos os bens: exige administrador ou gestor do setor do inventário (a Consulta e o operador não exportam). Cada exportação fica na auditoria.")
+          "Baixa o patrimônio do inventário em Excel (patrimonio.xlsx). A planilha traz o responsável e o valor de todos os bens: exige administrador ou gestor do setor do inventário (a Consulta e o operador não exportam). Texto que começa com =, +, - ou @ sai com um apóstrofo na frente, para a planilha não o ler como fórmula. Cada exportação fica na auditoria.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
@@ -286,6 +376,6 @@ public class ItemController {
   }
 
   private long actingUserId(HttpServletRequest request) {
-    return Long.parseLong(request.getAttribute("id_user").toString());
+    return UserIds.parse(request.getAttribute("id_user"));
   }
 }

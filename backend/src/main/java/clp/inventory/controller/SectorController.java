@@ -1,5 +1,6 @@
 package clp.inventory.controller;
 
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.dto.AllocateMembersDto;
 import clp.inventory.dto.SectorDto;
 import clp.inventory.dto.UserDto;
@@ -7,6 +8,7 @@ import clp.inventory.dto.UserSummaryDto;
 import clp.inventory.model.Sector;
 import clp.inventory.service.SectorAllocationService;
 import clp.inventory.service.SectorService;
+import clp.inventory.utils.UserIds;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -59,7 +61,7 @@ public class SectorController {
     try {
       Sector created = sectorService.createSector(dto, actingUserId(request));
       return ResponseEntity.status(HttpStatus.CREATED).body(toDto(created));
-    } catch (IllegalArgumentException e) {
+    } catch (InvalidInputException e) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
     }
   }
@@ -119,7 +121,7 @@ public class SectorController {
       return ResponseEntity.ok(toDto(sectorService.updateSector(id, dto, actingUserId(request))));
     } catch (NoSuchElementException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
-    } catch (IllegalArgumentException e) {
+    } catch (InvalidInputException e) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
     }
   }
@@ -266,7 +268,7 @@ public class SectorController {
       return ResponseEntity.ok(members);
     } catch (NoSuchElementException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
-    } catch (IllegalArgumentException e) {
+    } catch (InvalidInputException e) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
     }
   }
@@ -276,6 +278,6 @@ public class SectorController {
   }
 
   private long actingUserId(HttpServletRequest request) {
-    return Long.parseLong(request.getAttribute("id_user").toString());
+    return UserIds.parse(request.getAttribute("id_user"));
   }
 }

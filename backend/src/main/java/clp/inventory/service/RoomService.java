@@ -7,8 +7,10 @@ import clp.inventory.repository.ItemAuditRepository;
 import clp.inventory.repository.ItemRepository;
 import clp.inventory.repository.RoomRepository;
 import clp.inventory.repository.SectorRepository;
+import clp.inventory.utils.AuditChanges;
 import clp.inventory.utils.RoomNames;
 import java.util.List;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,29 +28,34 @@ public class RoomService {
   private final ItemRepository itemRepository;
   private final ItemAuditRepository itemAuditRepository;
   private final AuthorizationService authorizationService;
+  private final AdminAuditService adminAuditService;
 
   public RoomService(
       RoomRepository roomRepository,
       SectorRepository sectorRepository,
       ItemRepository itemRepository,
       ItemAuditRepository itemAuditRepository,
-      AuthorizationService authorizationService) {
+      AuthorizationService authorizationService,
+      AdminAuditService adminAuditService) {
     this.roomRepository = roomRepository;
     this.sectorRepository = sectorRepository;
     this.itemRepository = itemRepository;
     this.itemAuditRepository = itemAuditRepository;
     this.authorizationService = authorizationService;
+    this.adminAuditService = adminAuditService;
   }
 
   @Transactional(readOnly = true)
   public List<RoomDto> list(long sectorId, long actingUserId) {
-    requireSector(sectorId);
     authorizationService.requireViewSector(actingUserId, sectorId);
+    requireSector(sectorId);
     return roomRepository.findBySector_IdOrderByName(sectorId).stream().map(this::toDto).toList();
   }
 
   @Transactional
   public RoomDto create(long sectorId, String name, long actingUserId) {
+    // Primeiro "pode ver o setor?": setor inexistente e setor de outro respondem igual (403).
+    authorizationService.requireViewSector(actingUserId, sectorId);
     Sector sector = requireSector(sectorId);
     authorizationService.requireSectorPermission(actingUserId, sectorId);
     String display = validName(name);
@@ -56,12 +63,27 @@ public class RoomService {
     if (roomRepository.findBySector_IdAndNormalizedName(sectorId, normalized).isPresent()) {
       throw duplicate(display);
     }
-    return toDto(roomRepository.save(new Room(sector, display, normalized)));
+    Room created;
+    try {
+      // saveAndFlush: se outra requisição criou a mesma sala entre a conferência e a gravação, a
+      // constraint recusa aqui e vira 400, em vez de 500 no commit.
+      created = roomRepository.saveAndFlush(new Room(sector, display, normalized));
+    } catch (DataIntegrityViolationException e) {
+      throw duplicate(display);
+    }
+    adminAuditService.record(
+        actingUserId,
+        sectorId,
+        AdminAuditService.ACTION_CREATE_ROOM,
+        AdminAuditService.TARGET_ROOM,
+        created.id(),
+        new AuditChanges().text("name", null, created.name()).build());
+    return toDto(created);
   }
 
   @Transactional
   public RoomDto rename(long roomId, String name, long actingUserId) {
-    Room room = requireRoom(roomId);
+    Room room = requireRoom(roomId, actingUserId);
     long sectorId = room.sector().id();
     authorizationService.requireSectorPermission(actingUserId, sectorId);
     String display = validName(name);
@@ -73,13 +95,30 @@ public class RoomService {
             other -> {
               throw duplicate(display);
             });
+    String oldName = room.name();
     room.rename(display, normalized);
-    return toDto(roomRepository.save(room));
+    Room renamed;
+    try {
+      renamed = roomRepository.saveAndFlush(room);
+    } catch (DataIntegrityViolationException e) {
+      throw duplicate(display);
+    }
+    String changes = new AuditChanges().text("name", oldName, renamed.name()).build();
+    if (changes != null) {
+      adminAuditService.record(
+          actingUserId,
+          sectorId,
+          AdminAuditService.ACTION_RENAME_ROOM,
+          AdminAuditService.TARGET_ROOM,
+          roomId,
+          changes);
+    }
+    return toDto(renamed);
   }
 
   @Transactional
   public void delete(long roomId, long actingUserId) {
-    Room room = requireRoom(roomId);
+    Room room = requireRoom(roomId, actingUserId);
     authorizationService.requireSectorPermission(actingUserId, room.sector().id());
     if (!isDeletable(room.id())) {
       throw new ResponseStatusException(
@@ -87,6 +126,13 @@ public class RoomService {
           "A sala possui itens vinculados e não pode ser excluída; mova os itens antes.");
     }
     roomRepository.delete(room);
+    adminAuditService.record(
+        actingUserId,
+        room.sector().id(),
+        AdminAuditService.ACTION_DELETE_ROOM,
+        AdminAuditService.TARGET_ROOM,
+        roomId,
+        new AuditChanges().text("name", room.name(), null).build());
   }
 
   /** O setor tem ao menos uma sala cadastrada (a partir daí validar exige informar a sala). */
@@ -123,9 +169,15 @@ public class RoomService {
           "O nome da sala deve ter no máximo " + RoomNames.MAX_LENGTH + " caracteres.");
     }
     String normalized = RoomNames.normalize(display);
+    // Insere só se faltar e relê: duas importações simultâneas com a mesma sala acabam com a mesma
+    // linha, sem violação de constraint (que abortaria a transação e daria 500).
+    roomRepository.insertIfAbsent(sector.id(), display, normalized);
     return roomRepository
         .findBySector_IdAndNormalizedName(sector.id(), normalized)
-        .orElseGet(() -> roomRepository.save(new Room(sector, display, normalized)));
+        .orElseThrow(
+            () ->
+                new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Não foi possível registrar a sala; tente novamente."));
   }
 
   /** Nomes de sala (já normalizados) que existem no setor: para a pré-validação da planilha. */
@@ -173,10 +225,23 @@ public class RoomService {
             () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Setor não encontrado."));
   }
 
-  private Room requireRoom(long roomId) {
-    return roomRepository
-        .findById(roomId)
-        .orElseThrow(
-            () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sala não encontrada."));
+  private static final String NO_ROOM_ACCESS = "Sem acesso a esta sala.";
+
+  /**
+   * Sala pedida por id, só para quem pode ver o setor dela: inexistente e de outro setor respondem
+   * igual (403 com a mesma mensagem, ou 404 para o administrador).
+   */
+  private Room requireRoom(long roomId, long actingUserId) {
+    Room room =
+        roomRepository
+            .findById(roomId)
+            .orElseThrow(
+                () ->
+                    authorizationService.missingResource(
+                        actingUserId, "Sala não encontrada.", NO_ROOM_ACCESS));
+    if (!authorizationService.canViewSector(actingUserId, room.sector().id())) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, NO_ROOM_ACCESS);
+    }
+    return room;
   }
 }

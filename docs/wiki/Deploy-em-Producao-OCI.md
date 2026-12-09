@@ -1,6 +1,6 @@
 # Deploy em Produção na OCI
 
-Este runbook descreve como o Inventarium é publicado na Oracle Cloud Infrastructure (OCI): arquitetura, o passo a passo do primeiro go-live, a operação do dia a dia (deploy, rollback, certificados, Nginx, backup e restauração) e a solução dos problemas mais comuns. A decisão que originou este desenho está no ADR 0006 (veja [Architecture Decision Records](./Architecture-Decision-Records)); as ameaças e os controles estão em [Modelagem de Ameaças](./Modelagem-de-Ameaças).
+Este runbook descreve como o Inventarium é publicado na Oracle Cloud Infrastructure (OCI): arquitetura, o passo a passo do primeiro go-live, a operação do dia a dia (deploy, rollback, certificados, Nginx, backup e restauração) e a solução dos problemas mais comuns. A decisão que originou este desenho está no ADR 0006 (veja [Architecture Decision Records](./Architecture-Decision-Records)); as ameaças e os controles estão em [Modelagem de Ameaças](./Modelagem-de-Ameacas).
 
 > Nenhum valor secreto aparece neste documento. Senhas, tokens e a URL do webhook são gerados por você e guardados em um gerenciador de senhas.
 
@@ -9,12 +9,14 @@ Este runbook descreve como o Inventarium é publicado na Oracle Cloud Infrastruc
 ```text
                          Internet
                             │  80 / 443
-                ┌───────────▼────────────┐
-                │  IP público RESERVADO  │   DNS (Namecheap): inventariumifpe.me e subdomínios
+                ┌───────────▼────────────┐   DNS (Namecheap): inventariumifpe.me e subdomínios
+                │  Load Balancer + WAF   │   subnet pública 10.42.0.128/27
+                │  (termina o TLS)       │
                 └───────────┬────────────┘
+                            │  HTTP: 80, 9080 (aplicação) e 9081 (health)
    ┌────────────────────────▼─────────────────────────────┐   subnet pública 10.42.0.0/26
    │ VM da aplicação (Oracle Linux 8)        10.42.0.10   │
-   │  Nginx (TLS Let's Encrypt, headers, rate limit)      │
+   │  Nginx (headers, rate limit, certbot)                │
    │   ├─ inventariumifpe.me      → front   127.0.0.1:3000│
    │   ├─ api.inventariumifpe.me  → back    127.0.0.1:8080│
    │   ├─ portainer.…             → Portainer 127.0.0.1:9443 (só IPs de admin)
@@ -42,7 +44,7 @@ Este runbook descreve como o Inventarium é publicado na Oracle Cloud Infrastruc
 
 | Caminho | O que é |
 | --- | --- |
-| `infra/terraform/oci/` | Rede, NSGs, VMs, IP público reservado, bucket de backup e IAM |
+| `infra/terraform/oci/` | Rede, NSGs, VMs, IPs públicos reservados, Load Balancer, WAF, bucket de backup e IAM |
 | `infra/nginx/app-vm/` | **Configuração do Nginx versionada** (`nginx.conf`, `conf.d/`, `sites-tls/`, `snippets/`) |
 | `infra/scripts/app-vm/` | Scripts que rodam na VM (bootstrap, certificados, Portainer, backup/restore) e unidades `systemd` |
 | `infra/scripts/deploy-nginx.sh` | Roda **na sua máquina** e atualiza Nginx e scripts na VM sem recriá-la |
@@ -105,7 +107,7 @@ O resultado (por exemplo `198.51.100.7`) vira `198.51.100.7/32` em `allowed_ssh_
 
 ### ⭐ 3.4 Namecheap: criar os registros (5 minutos + propagação)
 
-Em **Advanced DNS → Add New Record**, crie seis registros **A Record** com **Value = o IP reservado** e **TTL = Automatic**, nos hosts: `@`, `www`, `api`, `portainer`, `sonar` e `grafana`. Crie também um **CAA Record**: Host `@`, Flag `0`, Tag `issue`, Value `letsencrypt.org` (só a Let's Encrypt poderá emitir certificados para o domínio).
+Em **Advanced DNS → Add New Record**, crie seis registros **A Record** com **Value = o IP reservado** e **TTL = Automatic**, nos hosts: `@`, `www`, `api`, `portainer`, `sonar` e `grafana`. Isto vale para a **primeira instalação**; depois que o Load Balancer entra, os seis registros apontam para ele (seção 4.18). Crie também um **CAA Record**: Host `@`, Flag `0`, Tag `issue`, Value `letsencrypt.org` (só a Let's Encrypt poderá emitir certificados para o domínio).
 
 Confira a propagação (de 5 a 30 minutos). Cada host deve devolver o IP reservado:
 
@@ -216,7 +218,7 @@ Em **Settings → Secrets and variables → Actions → Secrets → New reposito
 - `curl.exe -sI https://api.inventariumifpe.me/actuator/env` → `404`.
 - Abra `https://inventariumifpe.me`, entre com uma conta `@ifpe.edu.br` e teste o leitor de QR (permissão de câmera), uma exportação e um upload de planilha.
 - Login do administrador por senha (`POST /auth/login`): errar a senha mais de 5 vezes deve responder **429**.
-- No DevTools (F12) → *Console*: confira se há avisos de CSP (modo *Report-Only*, veja 4.8) e anote-os.
+- No DevTools (F12) → *Console*: a CSP está imposta, então um bloqueio aparece como erro. A única ocorrência esperada é um `eval` bloqueado vindo do Zod (veja 4.8).
 - Teste de TLS e headers: ssllabs.com/ssltest (meta: A ou A+) e securityheaders.com (meta: A).
 
 ### ⭐ 3.12 Backup e restore drill
@@ -300,11 +302,24 @@ sudo docker start portainer
 
 O comando imprime uma senha nova para o usuário `admin`. Troque-a logo depois de entrar.
 
-### 4.8 Endurecer HSTS e passar a impor a CSP (depois de ~1 semana)
+### 4.8 HSTS, CSP imposta, Swagger restrito e cookie de sessão
 
-1. HSTS: em `infra/nginx/app-vm/snippets/headers-common.conf`, troque `max-age=300` por `max-age=31536000`. Só faça isso quando todos os subdomínios estiverem estáveis em HTTPS.
-2. CSP: em `snippets/headers-front.conf`, troque o nome do header `Content-Security-Policy-Report-Only` por `Content-Security-Policy`, depois de navegar pelo app (login Google, leitor de QR, exportações, upload) sem avisos no console.
-3. Abra um PR, faça o merge e rode `deploy-nginx.sh` (4.3).
+| Proteção | Onde | Como conferir |
+| --- | --- | --- |
+| HSTS de 1 ano com `includeSubDomains` | `snippets/headers-common.conf` | `curl -sI https://inventariumifpe.me/ \| grep -i strict` |
+| CSP imposta no frontend | `snippets/headers-front.conf` | `curl -sI https://inventariumifpe.me/ \| grep -i content-security` |
+| Swagger UI e `/v3/api-docs` só para os IPs de admin | `sites-tls/21-api.conf`, com a mesma allowlist do Portainer | De fora da allowlist, `curl` responde 403 |
+| Cookie `inventarium.token` com `Secure` em HTTPS | `frontend/src/lib/session-cookie.ts` | DevTools → *Application* → *Cookies* |
+
+**Aplicar.** As mudanças do Nginx **não** saem pela release. Depois do merge, na raiz do repositório: `infra/scripts/deploy-nginx.sh <IP_RESERVADO>`. O cookie sai com a release do frontend.
+
+**Validar logo depois**, no navegador: login com Google, leitor de QR pela câmera, importação e exportação de planilha.
+
+**Rollback.** CSP: volte o nome do header para `Content-Security-Policy-Report-Only` e rode o `deploy-nginx.sh`. HSTS: o navegador guarda a regra por 1 ano; reduzir o `max-age` só vale para quem visitar o site de novo, então todo subdomínio precisa continuar em HTTPS.
+
+**Para alterar a CSP.** Ao incluir um recurso externo no frontend (script, fonte, imagem, API), libere a origem em `headers-front.conf`. O teste `nginx-config.test.js` confere as fontes importadas em `globals.css`.
+
+**Limitações.** A CSP ainda permite `'unsafe-inline'` em scripts e estilos por causa do Next.js. O Zod testa `eval` dentro de um `try/catch`: o bloqueio aparece no console, mas não quebra nada, e `unsafe-eval` não deve ser liberado. A CSP foi verificada com a suíte E2E sobre o build de produção, que não cobre o popup real do Google nem a câmera física.
 
 ### 4.9 Rotação de segredos
 
@@ -607,12 +622,209 @@ Cria no Terraform o **Load Balancer** (LB) e o **WAF**, e liga o HTTPS dele. **N
 **Limitações conhecidas:** a semântica exata de `CHECK` e o catálogo foram lidos da documentação e do plano, mas só o primeiro apply mostra se a OCI aceita tudo (limite de regras por política, por exemplo); o WAF inspeciona só os primeiros 8 KB do corpo; as exceções do bloqueio (webhook do Portainer, `actuator/health`, token Google, campo de senha) ainda não existem, porque dependem dos falsos positivos reais, e são a etapa 3; a imagem da CLI da OCI usa a tag `latest`.
 
 
+### 4.16 Alertas e avisos no Discord (ADR 0013)
+
+A VM de observabilidade passa a **avisar** quando algo sai do normal: o Prometheus avalia as regras de alerta e o **Alertmanager** entrega a mensagem num canal privado do Discord. Os alertas não dependem do Grafana nem da VM da aplicação: se a aplicação cair, o aviso sai da VM de observabilidade. Não há porta nova nem mudança no NSG (os containers novos ficam só na rede interna do compose).
+
+**O que foi adicionado**
+
+| Peça | Onde | Para quê |
+| --- | --- | --- |
+| Regras de alerta | `infra/observability/prometheus/rules/*.yml` | 24 alertas em quatro grupos: infraestrutura, backend, borda e autovigilância |
+| Testes das regras | `infra/observability/prometheus/tests/alertas.test.yml` | Um caso de disparo por alerta e casos que não devem disparar (`promtool test rules`) |
+| Alertmanager | container `obs-alertmanager` | Agrupa, inibe e entrega no Discord |
+| `blackbox_exporter` | container `obs-blackbox` | Testa por fora a URL pública (front, `/actuator/health` da API e Grafana) e a validade do certificado |
+| `nginx.alloy` | `infra/alloy/nginx.alloy` (só na VM da aplicação) | Lê o `access.log` do Nginx do host, manda os logs ao Loki e gera métricas de status e latência |
+| Dashboard | Grafana, pasta Inventarium, **Inventarium - Borda e Alertas** | Status HTTP, 429, 5xx, latência do Nginx, testes externos, certificado e alertas ativos |
+| Scripts | `infra/scripts/observability-vm/` | `set-discord-webhook.sh` (grava o segredo) e `send-test-alert.sh` (alerta de teste) |
+
+**Alertas** (limiares iniciais; ajuste depois de olhar os dashboards). Em cada recurso há um aviso (`warning`) e um crítico (`critical`); o crítico silencia o aviso do mesmo recurso e da mesma VM.
+
+| Grupo | Alertas |
+| --- | --- |
+| Infraestrutura (por VM) | CPU acima de 85% por 3 min (aviso) e 95% por 2 min (crítico); memória 85% e 93%; disco 80% e 90%; VM sem enviar métricas por 3 min; VM reiniciou |
+| Backend | Backend fora (1 min); mais de 5% de respostas 5xx (com tráfego mínimo); p95 acima de 1,5 s; pool do Hikari acima de 90%; heap da JVM acima de 90% |
+| Borda | Site fora do ar (teste externo falhando por 1 min); site lento (mais de 3 s); certificado com menos de 7 dias; mais de 40 requisições por segundo no Nginx; 5xx no Nginx; respostas 429 (rate limit) e 403/404/444 (varredura) |
+| Autovigilância | Alertmanager, Loki ou blackbox fora; falha ao entregar no Discord; falha ao avaliar regras; **heartbeat** |
+
+**Heartbeat:** o alerta `Watchdog` está sempre ativo e vira uma mensagem "Observabilidade viva" a cada 4 horas. **Se o canal ficar mais de 4 horas em silêncio, a observabilidade caiu** (não há verificador externo à OCI).
+
+**1. Criar o canal e o webhook (no Discord, no computador)**
+
+1. Crie um servidor (ou use um existente) e um canal privado, por exemplo `#inventarium-alertas`.
+2. Engrenagem do canal → *Integrações* → *Webhooks* → *Novo webhook* → *Copiar URL do webhook*.
+3. Guarde a URL num arquivo **fora do repositório**. Nunca a cole em issue, PR, chat ou log: quem tem a URL posta no canal.
+4. Para incluir colegas, convide-os para o servidor pelo link de convite do Discord. Nada muda no código.
+
+**2. Publicar a stack e o coletor** (na raiz do repositório, no Git Bash; `<IP_RESERVADO>` é o IP público da VM da aplicação):
+
+```bash
+infra/scripts/deploy-observability.sh <IP_RESERVADO>      # Prometheus, Alertmanager, blackbox, regras e dashboard
+infra/scripts/deploy-alloy.sh app <IP_RESERVADO>          # Alloy da VM da aplicação passa a ler o access.log do Nginx
+```
+
+O `bootstrap-observability.sh` cria o arquivo de segredo vazio (0600, dono 65534) **antes** de subir o compose, porque o Docker criaria um diretório no lugar se ele não existisse, e **reinicia** Prometheus, Alertmanager e blackbox para carregarem a configuração nova (um `SIGHUP` não basta: a cópia recria os arquivos e o container continuaria vendo os antigos; os dados ficam nos volumes). Enquanto o webhook não for gravado, o bootstrap avisa que os alertas não serão entregues.
+
+**3. Gravar o webhook na VM.** Interativo (a URL não aparece na tela nem no histórico):
+
+```bash
+ssh -t -J opc@<IP_RESERVADO> opc@10.42.0.74 'sudo /opt/inventarium-observability/bin/set-discord-webhook.sh'
+```
+
+Ou, a partir de um arquivo local com a URL em uma linha (sem aparecer em argumento nem em tela):
+
+```bash
+ssh -J opc@<IP_RESERVADO> opc@10.42.0.74 'sudo /opt/inventarium-observability/bin/set-discord-webhook.sh --from-stdin' < discord-webhook.txt
+```
+
+O script valida o formato `https://discord.com/api/webhooks/<número>/<token>` (a mensagem de erro nunca repete o valor), grava no mesmo arquivo sem trocar o inode (um `mv` deixaria o container lendo o arquivo antigo) e não precisa reiniciar nada. Para **trocar** o webhook (vazou, ou o canal mudou), apague-o no Discord, crie outro e rode o script de novo.
+
+**4. Testar a entrega** (alerta de teste que se resolve sozinho em 2 minutos):
+
+```bash
+ssh -J opc@<IP_RESERVADO> opc@10.42.0.74 'sudo /opt/inventarium-observability/bin/send-test-alert.sh warning'
+```
+
+A mensagem `[ALERTA] TesteDeAlerta` chega em cerca de 10 segundos e a `[RESOLVIDO]`, em até 2 minutos. O heartbeat chega logo depois do primeiro deploy.
+
+**5. Conferir que está funcionando**
+
+```bash
+ssh -J opc@<IP_RESERVADO> opc@10.42.0.74 'sudo docker ps --format "table {{.Names}}\t{{.Status}}" | grep -E "alertmanager|blackbox|prometheus"'
+ssh -J opc@<IP_RESERVADO> opc@10.42.0.74 'sudo docker exec obs-prometheus wget -qO- http://localhost:9090/api/v1/rules | head -c 300'
+```
+
+No Grafana, abra *Inventarium - Borda e Alertas*: os testes externos devem aparecer como "NO AR" e os painéis do Nginx começam a encher depois de alguns minutos de tráfego. Em *Status → Targets* do Prometheus (porta 9090, só pela VM), os jobs `blackbox-http`, `blackbox-api-health`, `alertmanager` e `loki` devem estar `UP`.
+
+**Testar as regras antes de publicar** (qualquer máquina com Docker; é o mesmo que o CI roda):
+
+```bash
+npm run test:github        # inclui .github/scripts/github/alerting.test.js (promtool, amtool, blackbox e Alloy)
+```
+
+**Silenciar um alerta de propósito** (por exemplo, durante um teste de carga planejado): no Alertmanager, `sudo docker exec obs-alertmanager amtool silence add alertname=NginxPicoDeRequisicoes --duration=1h --comment="teste de carga" --alertmanager.url=http://localhost:9093`.
+
+**Ajustar um limiar:** edite a regra em `prometheus/rules/`, atualize o caso correspondente em `prometheus/tests/alertas.test.yml` (o CI exige um teste por alerta), abra o PR e rode o `deploy-observability.sh`.
+
+**Rollback:** reverta o commit e rode `deploy-observability.sh` e `deploy-alloy.sh app` de novo. Os dados (Prometheus, Loki, Grafana) ficam nos volumes; o volume `alertmanager-data` guarda só os silêncios.
+
+**Limitações conhecidas**
+
+- **O que o WAF bloquear não chega ao Nginx**, então não aparece nos alertas de borda: com o WAF em BLOCK, esses ataques só são vistos no log do WAF (console da OCI, seção 4.15).
+- Os limiares são **estimativas iniciais**: o sistema teve pouco uso e ainda não há uma linha de base. Ajuste com os dados reais.
+- Sem verificador externo à OCI: a queda da VM de observabilidade só é percebida pela falta do heartbeat.
+- O Discord e a saída pela NAT são dependências: se falharem, nada chega; o alerta `AlertmanagerFalhaNoEnvio` aparece no Grafana, não no Discord.
+- A leitura do `access.log` pelo Alloy depende de permissão e de SELinux na VM da aplicação; se o painel do Nginx ficar vazio, veja `sudo docker logs alloy --tail 30`. Os demais alertas não dependem dessa leitura.
+- **Não há alertas por container.** O cAdvisor do Alloy expõe só a raiz do cgroup nesta VM (série `id="/"`, sem o rótulo `name`), então a queda de um container é percebida de forma indireta: `BackendFora` (o backend para de responder ao scrape), `SiteForaDoAr` (teste externo do site e do `/actuator/health`, que depende do banco) e o pool do Hikari. O painel "por container" do dashboard de infraestrutura fica vazio pelo mesmo motivo.
+- Os testes do blackbox (a cada 30 s) aparecem no log do Nginx com o User-Agent `inventarium-blackbox`.
+- Os logs de acesso do Nginx no Loki trazem o IP do cliente e o User-Agent (a query string não é gravada). O Loki guarda 7 dias, e o Grafana é protegido por login.
+
+### 4.17 WAF em modo bloqueio e testes pelo Load Balancer (ADR 0014)
+
+O WAF da seção 4.15 nasceu em detecção. Agora o padrão é `waf_mode = "BLOCK"`: ataques conhecidos recebem **403** (`{"error":"blocked"}`, com o CORS do front) e quem passa de 1800 requisições por minuto no mesmo IP recebe **429** (`Too many requests`). Só vale para quem entra **pelo Load Balancer**; o corte do DNS e o fechamento do acesso direto à VM estão na seção 4.18.
+
+**Testar sem mexer no DNS** (do seu computador, Git Bash; precisa de `curl`):
+
+```bash
+infra/scripts/waf-test.sh <lb_public_ip> block all          # legítimo + ataques, esperando bloqueio
+infra/scripts/waf-test.sh <lb_public_ip> detection all      # só se o WAF voltou para DETECTION
+infra/scripts/waf-test.sh <lb_public_ip> block attack --rate  # carga leve: ~2000 requisições seguidas
+```
+
+- `legit`: login por senha (inclusive senha com aspas, `;`, `--`), login Google com token falso, validar e importar planilha CSV, observação com sinais, exportação, preflight CORS, health, webhook do Portainer com token falso e login do Grafana. Mandam só dados de teste e **sem credencial**: o backend responde 401 e nada é gravado. **Nenhum pode ser bloqueado.**
+- `attack`: SQL injection, XSS, path traversal, execução de comandos, Log4Shell (User-Agent e cabeçalho), scanners (`sqlmap`, `nikto`) e método inválido (`PROPFIND`). Em `block` todos precisam ser bloqueados. Três casos que o WAF não cobre aparecem como "outra camada" e precisam ser rejeitados com 4xx: SQL injection no corpo JSON do login, traversal pelo caminho e `TRACE`.
+- O bloqueio do WAF é reconhecido pelo **corpo**, não pelo 403 (o Spring Security também devolve 403). O 429 do Nginx no login (`Too many attempts`, 10 por minuto por IP) **não** é do WAF: se aparecer num teste legítimo, espere um minuto e repita.
+- `--rate` é carga de verdade. Use uma vez e só com ciência de quem opera; se a sua rede não passar de 1800 requisições por minuto, o resultado sai como "inconclusivo", não como falha.
+- Código de saída `1` se algum resultado não for o esperado (bom para rodar antes e depois de uma mudança).
+
+**Revisar o que o WAF barrou** (console da OCI): *Observability & Management → Logging → Log Groups → `inventarium-waf-logs` → `inventarium-waf` → Explore Log*. Cada evento traz a regra (`requestProtection.matchedRules`), o caminho e o User-Agent. Procure por **requisição legítima com regra** (host do nosso domínio, resposta 2xx, User-Agent de navegador): é um falso positivo. Varredura (`/.env`, `/.git`, `zgrab`, `masscan`) é o esperado.
+
+**Se um usuário legítimo for bloqueado** (o front mostra serviço indisponível ou o 403 vem com `{"error":"blocked"}`):
+
+1. Ache o evento no log pelo caminho e pela hora e anote a regra e o `matchedData`.
+2. Para parar o prejuízo agora, **rollback**: em `infra\terraform\oci`, `terraform apply -var waf_mode=DETECTION` (a política é atualizada no lugar em cerca de 10 s, mais a propagação no LB). Lembre de tirar `waf_mode = "BLOCK"` do `terraform.tfvars`, senão ele volta no próximo apply.
+3. Corrija com a menor exceção possível para aquela regra e rota (em `waf.tf`), acrescente o caso ao `waf-test.sh` (`legit`) e documente no ADR 0014. Depois volte a `BLOCK` e rode o roteiro.
+
+**Limitações conhecidas:** o WAF inspeciona só os primeiros 8 KB do corpo e não pega SQL injection dentro de JSON (o backend parametriza as consultas e o roteiro confere que o login com payload é rejeitado com 401); um IP bloqueado por taxa fica 1 minuto no limite; ataques que o WAF barra não chegam ao Nginx e portanto não aparecem nos alertas de borda do Discord, só no log do WAF.
+
+### 4.18 Corte do DNS e fechamento do acesso direto à VM (ADR 0009, etapa 3)
+
+Desde 08/12/2026 todo o tráfego web entra pelo Load Balancer e pelo WAF. Os seis nomes apontam para o IP público do LB (`terraform output lb_public_ip`) e a VM da aplicação não aceita mais 80 nem 443 da internet.
+
+**Caminho de uma requisição**
+
+| O usuário acessa | LB | VM (Nginx) |
+| --- | --- | --- |
+| `https://` | 443: termina o TLS e o WAF inspeciona | 9080: entrega a aplicação |
+| `http://` | 80: o WAF inspeciona | 80: responde 301 para `https://` e atende o desafio do Let's Encrypt |
+| (health check) | a cada intervalo | 9081: `/healthz` |
+
+A 443 da VM continua configurada no Nginx, mas não recebe tráfego: existe para o rollback. O SSH (22) continua direto na VM, restrito a `allowed_ssh_cidrs`.
+
+**Como foi feito (e como repetir)**
+
+1. Pré-checagem: `LB_CIDR`, `LB_ID` e `LB_PUBLIC_IP` no `edge.env`; timer `inventarium-certbot-renew` ativo; certificado do LB igual ao da VM; `waf-test.sh <lb_public_ip> block all` sem falhas.
+2. No Namecheap, apontar os registros A `@`, `www`, `api`, `grafana`, `portainer` e `sonar` para o IP do LB. Conferir **os seis** no servidor autoritativo e em resolvedores públicos:
+
+   ```powershell
+   foreach ($h in '','www.','api.','grafana.','portainer.','sonar.') { Resolve-DnsName "${h}inventariumifpe.me" -Type A -Server 8.8.8.8 }
+   ```
+
+3. Esperar o TTL antigo (cerca de 30 minutos) expirar.
+4. No `terraform.tfvars`, `allowed_web_cidrs = []`. O `terraform plan` deve mostrar **somente** a remoção das duas regras `app_web_ingress` (80 e 443); aplicar.
+5. Validar. A regra leva alguns segundos para valer: um teste feito logo após o apply ainda pode abrir a conexão.
+
+   ```bash
+   curl -m 12 http://<ip_da_vm>/     # esperado: timeout (código 28)
+   curl -m 12 -k https://<ip_da_vm>/ # esperado: timeout (código 28)
+   infra/scripts/waf-test.sh <lb_public_ip> block all
+   ```
+
+6. Conferir a renovação do certificado pelo novo caminho (simulação, não altera nada), na VM:
+
+   ```bash
+   sudo docker run --rm -v /etc/letsencrypt:/etc/letsencrypt -v /var/www/certbot:/var/www/certbot \
+     certbot/certbot:v4.2.0 renew --dry-run --no-random-sleep-on-renew --webroot -w /var/www/certbot --non-interactive
+   ```
+
+A banda máxima do LB passou de 10 para 100 Mbps (`lb_max_mbps`); o que passa do mínimo é cobrado.
+
+**Quando o IP de quem administra muda:** o SSH passa a dar timeout e o Portainer responde 403. Atualize `allowed_ssh_cidrs` no `terraform.tfvars` (`terraform apply`) e `ADMIN_CIDRS` no `/etc/inventarium/edge.env`, depois rode `sudo /opt/inventarium-app/bin/install-nginx-config.sh /opt/inventarium-app/src/nginx` na VM.
+
+**Rollback (voltar a entrar direto pela VM, sem WAF):**
+
+1. `allowed_web_cidrs = ["0.0.0.0/0"]` no `terraform.tfvars` e `terraform apply` (**primeiro** abrir a VM).
+2. No Namecheap, voltar os seis registros para o IP da VM (`terraform output app_public_ip`).
+
+Para um falso positivo do WAF não é preciso nada disso: basta o modo detecção (seção 4.17).
+
+**Limitações conhecidas:** o trecho entre o LB e o Nginx é HTTP simples na rede privada; o certificado visto pelo navegador é o guardado no LB, então uma falha do `push-lb-certificate.sh` pode deixá-lo vencer mesmo com o da VM em dia (o alerta de certificado do teste externo cobre isso); o limite do WAF é de 1800 requisições por minuto por IP, o que afeta testes de carga feitos de um único IP.
+
+### 4.19 Exceção temporária de limite para o teste de carga (ADR 0015)
+
+Necessária **somente** para o cenário `estresse` do teste de carga. Os demais rodam com a proteção ligada.
+
+**Ligar** (`<ip>` é o endereço público de quem vai disparar o teste, por exemplo o de `https://checkip.amazonaws.com`):
+
+1. No `terraform.tfvars`: `waf_rate_limit_exempt_cidrs = ["<ip>/32"]`; `terraform plan` deve mostrar **só** a política do WAF alterada; aplicar.
+2. Na VM da aplicação, acrescentar `LOAD_TEST_CIDRS="<ip>/32"` ao `/etc/inventarium/edge.env` e rodar `deploy-nginx.sh`. O instalador avisa que há endereço liberado.
+
+**Desligar, na mesma janela:**
+
+1. `waf_rate_limit_exempt_cidrs = []` (ou remover a linha) e `terraform apply`. O plano deve trocar a condição da regra de limite para `192.0.2.1/32`, o endereço reservado que representa "ninguém isento". Se ele disser `No changes` logo após um teste, a exceção continua ativa: confira com `terraform state show oci_waf_web_app_firewall_policy.main`.
+2. Apagar a linha `LOAD_TEST_CIDRS` do `edge.env` e rodar `sudo /opt/inventarium-app/bin/install-nginx-config.sh /opt/inventarium-app/src/nginx`.
+3. Conferir: `terraform plan` sem mudanças e `infra/scripts/waf-test.sh <lb_public_ip> block all` sem falhas.
+
+**Reload do Nginx:** o Nginx recusa o reload quando uma zona `limit_req` existente muda de chave, mesmo com `nginx -t` aprovado, e segue com a configuração antiga. O instalador confere se surgiram processos novos; se não, restaura o backup e termina com erro (o motivo está em `/var/log/nginx/error.log`). Para mudar a chave de uma zona, mude também o nome dela (a zona geral passou a se chamar `api_ip`).
+
+**Limitações:** só aceita `/32`; a zona geral (`api_ip`) do Nginx também atende o front e o Sonar, que ficam sem limite para esse endereço durante a janela.
+
 ## 5. Solução de problemas
 
 | Sintoma | Causa provável | O que fazer |
 | --- | --- | --- |
-| `issue-certificates.sh` diz que o DNS não bate | Registros A ainda não propagaram ou apontam para outro IP | Aguarde e confira com `Resolve-DnsName`; compare com `terraform output app_public_ip` |
-| Let's Encrypt falha no desafio | Porta 80 fechada para a internet ou CAA bloqueando | Confira `allowed_web_cidrs = ["0.0.0.0/0"]` e o registro CAA |
+| `issue-certificates.sh` diz que o DNS não bate | Registros A ainda não propagaram ou apontam para outro IP | Aguarde e confira com `Resolve-DnsName`; com o LB, compare com `terraform output lb_public_ip` (e confira `LB_PUBLIC_IP` no `edge.env`), senão com `app_public_ip` |
+| Let's Encrypt falha no desafio | Porta 80 fechada no caminho ou CAA bloqueando | Com o LB, confira o listener 80 e o backend set `http`; sem o LB, `allowed_web_cidrs = ["0.0.0.0/0"]`. Confira também o registro CAA |
 | `https://…` responde 502 | Stack ainda não subiu ou o container está reiniciando | `sudo docker ps`, `sudo docker logs inventarium-back --tail 50` |
 | `terraform apply` falha com `404-NotAuthorizedOrNotFound, PublicIp cannot be assigned to or unassigned from PrivateIp ... managed by ...loadbalancer` | O plano propunha `private_ip_id -> null` no IP reservado do LB, que o próprio LB gerencia (versão sem `ignore_changes`) | Atualize para a `main` (o recurso `oci_core_public_ip.lb` ignora `private_ip_id`). Depois de um apply completo, `terraform plan` deve dizer `No changes` |
 | `portainer.…` responde 403 | Seu IP não está em `allowed_admin_cidrs` | Veja 4.6 |
@@ -621,6 +833,8 @@ Cria no Terraform o **Load Balancer** (LB) e o **WAF**, e liga o HTTPS dele. **N
 | Navegador bloqueia chamadas à API (CORS) | `CORS_ALLOWED_ORIGINS` diferente da origem do front | Ajuste na stack do Portainer e redeploy |
 | `install-nginx-config.sh` falha e restaura | Configuração inválida | Veja a mensagem do `nginx -t`; corrija e rode `deploy-nginx.sh` de novo |
 | Backup falha | Dynamic group/policy ausentes ou OCI CLI sem permissão | `journalctl -u inventarium-backup.service`; confira `manage_backup_iam` |
+| Nenhum alerta chega ao Discord | Webhook não gravado ou inválido, ou sem saída pela NAT | `sudo grep -c . /opt/inventarium-observability/secrets/discord-webhook` (deve dar 1), `sudo docker logs obs-alertmanager --tail 30` e `send-test-alert.sh` (seção 4.16) |
+| Painéis do Nginx vazios no Grafana | O Alloy não está lendo o `access.log` | `sudo docker logs alloy --tail 30` e `ls -l /var/log/nginx/access.log` na VM da aplicação (seção 4.16) |
 
 ## 6. Limitações conhecidas
 

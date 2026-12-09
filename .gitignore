@@ -97,3 +97,10 @@ override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
+
+# Relatorios de teste
+test-reports/
+playwright-report/
+
+# Resultados brutos dos testes de carga (os resumos vao para docs/wiki/assets/carga/)
+tests/load/resultados/
