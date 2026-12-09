@@ -6,9 +6,72 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 ## [Unreleased]
 
+### Documentation
+
+- Relatório dos testes de carga em produção (gráficos e alertas), requisito de desempenho RNF-11 e diagramas C4 com o Load Balancer e o WAF.
+- Documentação da Segunda Unidade revisada: modelo de dados, guias de execução, visão, concorrência, segurança e privacidade, manual, DAST, estratégia de testes, README e `.env.example`.
+
+## [v8.8.5] - 2026-12-08
+
+### Fixed
+
+- Edição de item (front): salvar deixava de funcionar e mostrava "Informe um valor válido, maior ou igual a zero." quando o valor não era mexido, porque a API devolve o preço formatado (`R$ 600,00`) e o campo de edição copiava esse texto, que não virava número. O campo agora abre com `600,00`; o valor é lido em `R$ 1.234,56`, `1234,56`, `1234.56` e `4.500`, e a tela de detalhe usa o mesmo formato (sem `NaN`). Ao salvar, o motivo que o servidor manda em `detail` nos `400` e `409` aparece como está: o código duplicado (FIN-12) deixa de cair na mensagem de "item validado ou inventário finalizado". Remove também um `console.log` do detalhe do item.
+
+## [v8.8.4] - 2026-12-08
+
+### Fixed
+
+- Segurança (FIN-19): o `404` × `403` deixa de revelar o que existe em outros setores. Em `GET`/`PUT`/`DELETE`/finalizar/reabrir de inventário, rotas de item (`GET`, validar, não localizado, observações, `PUT`, auditoria, etiquetas em PDF) e de sala, quem não é administrador recebe `403` com a mesma mensagem para o id de outro setor e para o id que não existe (antes `404` para o inexistente), então a varredura de ids sequenciais não mostra mais nada. A checagem de acesso à leitura vem antes das de gestão e operação, que mantêm as mensagens próprias. O administrador segue com `404`. Mudanças de contrato: `PUT /inventory/{id}` inexistente passa de `400` para `404` (administrador) e `POST /item/pdf` com algum id inexistente responde como id sem acesso, em vez de gerar o PDF só com os ids achados.
+
+## [v8.8.3] - 2026-12-08
+
+### Fixed
+
+- Erros padrão do framework (FIN-18): os erros que nascem antes do Spring MVC deixam de sair no formato do framework. O `401` do filtro de token (`Token inválido`, `Conta desativada`, `Sessão encerrada`), que saía como `{"error": "..."}` em ISO-8859-1 (o `á` chegava quebrado), e o `403` sem token ou sem permissão passam a `application/problem+json` em UTF-8 com texto fixo (`status`, `title`, `detail`), e o `401` mantém o `WWW-Authenticate`. O `/error` ganha um controlador próprio que responde sempre RFC 7807, qualquer que seja o `Accept`: some a página "Whitelabel Error Page" que o navegador recebia no `403` e o JSON `{timestamp, status, error, path}` que ecoava a rota. Os status não mudam (sem token continua `403`). Fica de fora a página `400` do Tomcat para URI muito longa: o Nginx recusa antes (limite de 8 KB) e trocar a página dele é configuração de infra.
+
+## [v8.8.2] - 2026-12-08
+
+### Fixed
+
+- API (FIN-15): `GET /item-audits` com `itemId` e `targetSectorId` ao mesmo tempo passa a dar `400` (antes o `itemId` vencia e o setor era ignorado em silêncio, mesmo sendo de um setor que a pessoa não vê). Cada filtro sozinho segue igual. Ficou registrado, com teste, que o cargo de Consulta lê a auditoria do próprio setor (serve também ao papel de auditor) e que listar usuários e usuários alocáveis ao gestor é por desenho.
+
+## [v8.8.1] - 2026-12-08
+
+### Fixed
+
+- Auditoria (FIN-14): os atos administrativos passam a deixar trilha. A nova tabela `im_admin_audit` (migration `17.0.xml`) registra, com autor, papel do autor, alvo e antes/depois, criar, editar, ativar, desativar e excluir setor; criar, editar (inclusive as permissões) e excluir cargo; criar, renomear e excluir sala; alocar, trocar o cargo e desalocar usuário (inclusive em lote); conceder e retirar o papel de administrador; ativar e desativar usuário. Essa trilha **não engole falha**: entra na transação do ato, então sem registro não há ato. `im_inventory_audit` passa a registrar também criar, editar, excluir e finalizar inventário e incluir, remover, limpar e importar itens. Ato que não muda nada (mesmo cargo, mesmo nome, ativar quem já está ativo) e ato recusado (`403`, `400`, `409`) não geram linha. As três trilhas ganham `actor_role` (`ADMIN` ou `MEMBER`): o administrador não pertence a um setor, então `id_actor_sector` continua nulo para ele e o papel é o que registra que foi um administrador (linhas antigas ficam sem papel). `ItemAuditDto` ganha o campo `actorRole`. Desvalidar o item (`VALIDATION_REVOKED`) e editar valor, descrição, responsável, código e sala (`UPDATE_ITEM`, com antes e depois) já tinham trilha. Login e logout ficam fora. Corrige também `POST /inventory/add-single-item`, que respondia o item criado com `id` `0`.
+
+## [v8.8.0] - 2026-12-08
+
+### Fixed
+
+- Observações do item (FIN-13): `PATCH /item/{id}/notes` deixa de dar `500` e de perder edição em silêncio quando duas pessoas salvam ao mesmo tempo. O item ganha `notesVersion` (migration `16.0.xml`), o `PATCH` **exige** o cabeçalho `If-Match` com a versão vista (ausente `428`, malformado `400`, desatualizada `409` sem gravar) e o item é travado durante a troca. A lista é validada (observação sem `content` ou com mais de 1000 caracteres e mais de 50 observações dão `400`), marcar como não localizado também sobe a versão, e falha de concorrência em qualquer endpoint vira `409`. O front envia a versão e, no `409`, recarrega o item, avisa e mostra a lista atual; a gaveta do item só grava observações quando elas mudaram. **Clientes que usam o `PATCH /notes` direto precisam passar a mandar o `If-Match`.**
+
+## [v8.7.2] - 2026-12-08
+
+### Fixed
+
+- Código do item (FIN-12): `PUT /item/{id}` com o código de outro item do inventário passa a dar `409` com a mensagem de código repetido (antes `500`), e a edição valida o código novo (obrigatório, até 30 caracteres, sem começar com `=`, `+`, `-` ou `@`). O cadastro avulso (`add-single-item`) apara os espaços das pontas do código, como a importação já fazia, então `DUP-CODE ` deixa de entrar ao lado de `DUP-CODE`. A caixa continua diferenciando.
+
+## [v8.7.1] - 2026-12-08
+
+### Fixed
+
+- Segurança (FIN-11): injeção de fórmula em planilha. A importação e o `validate-sheet` recusam, com erro na linha, código e sala que começam com `=`, `+`, `-` ou `@`; o cadastro avulso também. A exportação (`export-sheet` e o envio por e-mail) prefixa com `'` todo texto do usuário que começa assim (código, descrição, responsável, sala, sala encontrada e observação), o que cobre também dados já guardados.
+
+## [v8.7.0] - 2026-12-08
+
 ### Added
 
-- Testes de carga com k6 em `tests/load/` (cenários smoke, baixa, média, pico e estresse) e workflow que roda o smoke em stack efêmero.
+- Testes de carga com k6 em `tests/load/` (cenários smoke, baixa, média, limite, pico e estresse) e workflow que roda o smoke em stack efêmero.
+
+## [v8.6.6] - 2026-12-08
+
+### Fixed
+
+- Segurança (FIN-10): a API deixa de devolver texto de exceção de framework (nome de entidade do Hibernate no `400` do item avulso, mensagem do Spring Data no `500` de paginação) e de responder `500` com corpo vazio. Todo erro sai em RFC 7807 (`application/problem+json`); o erro inesperado vira `500` genérico com `occurrenceId`, o mesmo código do log, que passa a trazer só um resumo (classe, causa raiz, SQLSTATE, rota), sem SQL, constraint nem mensagem do banco. `GET /inventory/inventory-items` valida `page >= 0` e `1 <= pageSize <= 5000` (`400`). O modal de novo inventário mostra o `detail` e o código de ocorrência.
+
+## [v8.6.5] - 2026-12-08
 
 ### Security
 
@@ -21,15 +84,6 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 ### Fixed
 
-- Edição de item (front): salvar deixava de funcionar e mostrava "Informe um valor válido, maior ou igual a zero." quando o valor não era mexido, porque a API devolve o preço formatado (`R$ 600,00`) e o campo de edição copiava esse texto, que não virava número. O campo agora abre com `600,00`; o valor é lido em `R$ 1.234,56`, `1234,56`, `1234.56` e `4.500`, e a tela de detalhe usa o mesmo formato (sem `NaN`). Ao salvar, o motivo que o servidor manda em `detail` nos `400` e `409` aparece como está: o código duplicado (FIN-12) deixa de cair na mensagem de "item validado ou inventário finalizado". Remove também um `console.log` do detalhe do item.
-- Segurança (FIN-19): o `404` × `403` deixa de revelar o que existe em outros setores. Em `GET`/`PUT`/`DELETE`/finalizar/reabrir de inventário, rotas de item (`GET`, validar, não localizado, observações, `PUT`, auditoria, etiquetas em PDF) e de sala, quem não é administrador recebe `403` com a mesma mensagem para o id de outro setor e para o id que não existe (antes `404` para o inexistente), então a varredura de ids sequenciais não mostra mais nada. A checagem de acesso à leitura vem antes das de gestão e operação, que mantêm as mensagens próprias. O administrador segue com `404`. Mudanças de contrato: `PUT /inventory/{id}` inexistente passa de `400` para `404` (administrador) e `POST /item/pdf` com algum id inexistente responde como id sem acesso, em vez de gerar o PDF só com os ids achados.
-- Erros padrão do framework (FIN-18): os erros que nascem antes do Spring MVC deixam de sair no formato do framework. O `401` do filtro de token (`Token inválido`, `Conta desativada`, `Sessão encerrada`), que saía como `{"error": "..."}` em ISO-8859-1 (o `á` chegava quebrado), e o `403` sem token ou sem permissão passam a `application/problem+json` em UTF-8 com texto fixo (`status`, `title`, `detail`), e o `401` mantém o `WWW-Authenticate`. O `/error` ganha um controlador próprio que responde sempre RFC 7807, qualquer que seja o `Accept`: some a página "Whitelabel Error Page" que o navegador recebia no `403` e o JSON `{timestamp, status, error, path}` que ecoava a rota. Os status não mudam (sem token continua `403`). Fica de fora a página `400` do Tomcat para URI muito longa: o Nginx recusa antes (limite de 8 KB) e trocar a página dele é configuração de infra.
-- API (FIN-15): `GET /item-audits` com `itemId` e `targetSectorId` ao mesmo tempo passa a dar `400` (antes o `itemId` vencia e o setor era ignorado em silêncio, mesmo sendo de um setor que a pessoa não vê). Cada filtro sozinho segue igual. Ficou registrado, com teste, que o cargo de Consulta lê a auditoria do próprio setor (serve também ao papel de auditor) e que listar usuários e usuários alocáveis ao gestor é por desenho.
-- Auditoria (FIN-14): os atos administrativos passam a deixar trilha. A nova tabela `im_admin_audit` (migration `17.0.xml`) registra, com autor, papel do autor, alvo e antes/depois, criar, editar, ativar, desativar e excluir setor; criar, editar (inclusive as permissões) e excluir cargo; criar, renomear e excluir sala; alocar, trocar o cargo e desalocar usuário (inclusive em lote); conceder e retirar o papel de administrador; ativar e desativar usuário. Essa trilha **não engole falha**: entra na transação do ato, então sem registro não há ato. `im_inventory_audit` passa a registrar também criar, editar, excluir e finalizar inventário e incluir, remover, limpar e importar itens. Ato que não muda nada (mesmo cargo, mesmo nome, ativar quem já está ativo) e ato recusado (`403`, `400`, `409`) não geram linha. As três trilhas ganham `actor_role` (`ADMIN` ou `MEMBER`): o administrador não pertence a um setor, então `id_actor_sector` continua nulo para ele e o papel é o que registra que foi um administrador (linhas antigas ficam sem papel). `ItemAuditDto` ganha o campo `actorRole`. Desvalidar o item (`VALIDATION_REVOKED`) e editar valor, descrição, responsável, código e sala (`UPDATE_ITEM`, com antes e depois) já tinham trilha. Login e logout ficam fora. Corrige também `POST /inventory/add-single-item`, que respondia o item criado com `id` `0`.
-- Observações do item (FIN-13): `PATCH /item/{id}/notes` deixa de dar `500` e de perder edição em silêncio quando duas pessoas salvam ao mesmo tempo. O item ganha `notesVersion` (migration `16.0.xml`), o `PATCH` **exige** o cabeçalho `If-Match` com a versão vista (ausente `428`, malformado `400`, desatualizada `409` sem gravar) e o item é travado durante a troca. A lista é validada (observação sem `content` ou com mais de 1000 caracteres e mais de 50 observações dão `400`), marcar como não localizado também sobe a versão, e falha de concorrência em qualquer endpoint vira `409`. O front envia a versão e, no `409`, recarrega o item, avisa e mostra a lista atual; a gaveta do item só grava observações quando elas mudaram. **Clientes que usam o `PATCH /notes` direto precisam passar a mandar o `If-Match`.**
-- Código do item (FIN-12): `PUT /item/{id}` com o código de outro item do inventário passa a dar `409` com a mensagem de código repetido (antes `500`), e a edição valida o código novo (obrigatório, até 30 caracteres, sem começar com `=`, `+`, `-` ou `@`). O cadastro avulso (`add-single-item`) apara os espaços das pontas do código, como a importação já fazia, então `DUP-CODE ` deixa de entrar ao lado de `DUP-CODE`. A caixa continua diferenciando.
-- Segurança (FIN-11): injeção de fórmula em planilha. A importação e o `validate-sheet` recusam, com erro na linha, código e sala que começam com `=`, `+`, `-` ou `@`; o cadastro avulso também. A exportação (`export-sheet` e o envio por e-mail) prefixa com `'` todo texto do usuário que começa assim (código, descrição, responsável, sala, sala encontrada e observação), o que cobre também dados já guardados.
-- Segurança (FIN-10): a API deixa de devolver texto de exceção de framework (nome de entidade do Hibernate no `400` do item avulso, mensagem do Spring Data no `500` de paginação) e de responder `500` com corpo vazio. Todo erro sai em RFC 7807 (`application/problem+json`); o erro inesperado vira `500` genérico com `occurrenceId`, o mesmo código do log, que passa a trazer só um resumo (classe, causa raiz, SQLSTATE, rota), sem SQL, constraint nem mensagem do banco. `GET /inventory/inventory-items` valida `page >= 0` e `1 <= pageSize <= 5000` (`400`). O modal de novo inventário mostra o `detail` e o código de ocorrência.
 - README: o selo de cobertura mostrava "custom badge: domain is blocked", porque o shields.io bloqueia `github.com` em selos `endpoint`. Os JSON passam a ficar na branch `badges`, gravada pelo job `publish-badges` do `release.yml`, e o selo lê `raw.githubusercontent.com`.
 
 ### Changed

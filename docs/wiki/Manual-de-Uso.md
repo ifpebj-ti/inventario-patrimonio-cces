@@ -15,6 +15,8 @@ Este manual ensina a usar o Inventarium no dia a dia: entrar no sistema, entende
 7. [Mensagens e problemas comuns](#7-mensagens-e-problemas-comuns)
 8. [Boas práticas](#8-boas-práticas)
 9. [Perguntas frequentes](#9-perguntas-frequentes)
+10. [Acessibilidade](#10-acessibilidade)
+11. [Limitações conhecidas](#11-limitações-conhecidas)
 
 ---
 
@@ -313,8 +315,36 @@ Para alocar uma pessoa em um setor, use a tela **Setores**.
 
 ---
 
+## 10. Acessibilidade
+
+- A interface se adapta a celulares, tablets e computadores.
+- A página é declarada em português, e muitos botões só com ícone têm nome para leitores de tela.
+- Campos com erro são marcados para tecnologias assistivas, e o menu indica a página atual.
+- Quem não pode usar a câmera digita o código ou usa um leitor USB.
+
+**Ainda não foi feita** uma avaliação de acessibilidade (como a WCAG) nem teste com leitor de tela. Se encontrar uma barreira, avise a equipe do projeto.
+
+---
+
+## 11. Limitações conhecidas
+
+| Limitação | O que fazer |
+| --- | --- |
+| É preciso conexão com a internet; não há modo offline | Confira a cobertura de rede do local antes |
+| A tela do inventário carrega no máximo 2.000 itens | Divida levantamentos maiores em mais de um inventário |
+| A importação aceita só CSV | Salve a planilha do Excel como CSV com ponto e vírgula |
+| Inventário finalizado não é reaberto pela interface | Confira tudo antes de finalizar |
+| Itens com histórico de conferência não são excluídos | Registre observações no item |
+| A câmera exige permissão e conexão segura | Use o campo de código ou um leitor USB |
+| Envio por e-mail só para o domínio institucional, 10 por hora | Baixe a planilha, se precisar |
+| Muitas requisições seguidas do mesmo endereço de rede recebem erro temporário (429) | Aguarde um minuto e tente de novo |
+| Atualizações do sistema podem interrompê-lo por alguns segundos | Recarregue a página |
+
+---
+
 ## Histórico
 
 | Versão | Data | Descrição |
 | --- | --- | --- |
 | 1.0 | 2026-12-06 | Criação do manual, com as telas da versão v8.6.4. |
+| 1.1 | 2026-12-08 | Acessibilidade e limitações conhecidas. |
