@@ -14,8 +14,12 @@ O marco da UN02 pede um teste de carga com k6 que identifique gargalos e o compo
 2. Só o `estresse` usa uma exceção, **temporária**, para o endereço de onde o teste parte:
    - `waf_rate_limit_exempt_cidrs` (Terraform): tira o endereço apenas da regra de limite por taxa. As regras de proteção (SQL injection, XSS etc.) continuam valendo.
    - `LOAD_TEST_CIDRS` (`edge.env`): zera a chave apenas da zona `api` do Nginx. O limite do login continua.
-3. As duas listas aceitam **somente `/32`** e são vazias por padrão; vazias, não há mudança de comportamento nem de plano.
+3. As duas listas aceitam **somente `/32`** e são vazias por padrão; vazias, ninguém fica isento (ver a correção abaixo para a regra do WAF).
 4. A exceção é removida na mesma janela em que foi criada.
+
+### Correção após a primeira janela de teste
+
+Na primeira janela, esvaziar `waf_rate_limit_exempt_cidrs` **não** removeu a exceção: o código enviava `condition = null`, o provedor da OCI manteve a condição anterior e o `terraform plan` respondeu `No changes`. A regra passou a ter sempre uma condição; com a lista vazia ela isenta apenas `192.0.2.1/32`, endereço reservado para documentação (RFC 5737) que não aparece como origem na internet.
 
 ## Consequencias
 

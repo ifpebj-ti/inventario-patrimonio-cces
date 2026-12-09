@@ -242,6 +242,10 @@ test("the WAF rate limit exemption is empty by default, single-address and never
   const waf = code("waf.tf");
   const rateLimit = block(waf, "request_rate_limiting");
   assert.match(rateLimit, /!address_in\(connection\.source\.address/);
-  assert.match(rateLimit, /length\(var\.waf_rate_limit_exempt_cidrs\) > 0 \?/);
+  // O provedor da OCI trata null como "manter o valor atual": a condicao tem de ser sempre enviada, senao
+  // esvaziar a lista nao remove a excecao.
+  assert.doesNotMatch(rateLimit, /condition(_language)?\s*=[^\n]*\bnull\b/);
+  assert.match(rateLimit, /condition_language\s*=\s*"JMESPATH"/);
+  assert.match(rateLimit, /length\(var\.waf_rate_limit_exempt_cidrs\) > 0 \? var\.waf_rate_limit_exempt_cidrs : \["192\.0\.2\.1\/32"\]/);
   assert.doesNotMatch(block(waf, "request_protection {"), /waf_rate_limit_exempt_cidrs/);
 });

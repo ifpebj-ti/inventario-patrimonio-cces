@@ -16,6 +16,7 @@
 - [Guia de Boas Práticas de Desenvolvimento Seguro](./Guia-de-Boas-Praticas-de-Desenvolvimento-Seguro)
 - [Esteira de CI/CD](./Esteira-de-CI-CD)
 - [Estratégia de Testes](./Estrategia-de-Testes)
+- [Relatório de Testes de Carga](./Relatorio-de-Testes-de-Carga)
 - [Manual de Uso](./Manual-de-Uso)
 - [Guia de Segurança e Privacidade](./Guia-de-Seguranca-e-Privacidade)
 - [Modelagem de Ameaças](./Modelagem-de-Ameacas)

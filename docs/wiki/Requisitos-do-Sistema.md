@@ -146,6 +146,7 @@ Esta página consolida os requisitos do Inventarium a partir das issues, da docu
 | RNF-08 | Entrega reprodutível | Imagens de produção devem usar tag de release imutável e permitir rollback para versão anterior. | Implementado operacionalmente |
 | RNF-09 | Observabilidade e operação | Deploy, smoke test, backup, logs e alertas devem possuir procedimento documentado; automação completa é evolução futura. | Planejado |
 | RNF-10 | Usabilidade em campo | A leitura de código deve ter retorno claro, alternativa manual e funcionamento em navegadores móveis compatíveis. | Planejado |
+| RNF-11 | Desempenho sob carga | Nas operações de leitura, p95 das respostas atendidas abaixo de 1,5 s e falhas abaixo de 1% até 15 req/s; acima dos limites de borda, o excesso recebe 429 sem erros 5xx. Verificado no [Relatório de Testes de Carga](./Relatorio-de-Testes-de-Carga). | Atendido em 2026-12-08 |
 
 ## Fora de Escopo
 
