@@ -110,8 +110,7 @@ const setup = async (page: Page, query = '', admin = false) => {
   await expect(
     page.getByRole('region', { name: 'Filtros dos inventários' }),
   ).toBeVisible()
-  await expect(page.getByLabel('Buscar inventários')).toBeHidden()
-  await page.getByRole('button', { name: 'Expandir filtros' }).click()
+  await expect(page.getByLabel('Buscar inventários')).toBeVisible()
 }
 
 test('filtros combinam nome, status, setor e ano de criação', async ({
