@@ -63,22 +63,13 @@ public class ItemService {
   /** Leitura de um item: quem enxerga o inventário a que ele pertence. */
   @Transactional(readOnly = true)
   public Item findAccessibleItem(long itemId, long userId) {
-    Item item = requireItem(itemId);
-    authorizationService.requireViewInventory(userId, inventoryOf(item));
-    return item;
+    return requireItem(itemId, userId);
   }
 
   /** Leitura de um inventário (por exemplo, as etiquetas). */
   @Transactional(readOnly = true)
   public void requireInventoryView(long inventoryId, long userId) {
-    Inventory inventory =
-        inventoryRepository
-            .findById(inventoryId)
-            .orElseThrow(
-                () ->
-                    new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Inventário não encontrado."));
-    authorizationService.requireViewInventory(userId, inventory);
+    authorizationService.visibleInventory(inventoryRepository.findById(inventoryId), userId);
   }
 
   /**
@@ -89,12 +80,7 @@ public class ItemService {
   @Transactional(readOnly = true)
   public Inventory requireInventoryManage(long inventoryId, long userId) {
     Inventory inventory =
-        inventoryRepository
-            .findById(inventoryId)
-            .orElseThrow(
-                () ->
-                    new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Inventário não encontrado."));
+        authorizationService.visibleInventory(inventoryRepository.findById(inventoryId), userId);
     authorizationService.requireManageInventory(userId, inventory);
     return inventory;
   }
@@ -102,33 +88,51 @@ public class ItemService {
   /** Leitura de vários itens (etiquetas): todos precisam pertencer a inventários visíveis. */
   @Transactional(readOnly = true)
   public void requireItemsView(List<Long> itemIds, long userId) {
-    for (Item item : itemRepository.findAllById(itemIds)) {
-      authorizationService.requireViewInventory(userId, inventoryOf(item));
+    List<Item> found = itemRepository.findAllById(itemIds);
+    // Um id que não existe responde como um que não se pode ver: pular em silêncio os inexistentes
+    // deixaria separar "existe em outro setor" (403) de "não existe" (PDF gerado).
+    if (found.size() != new java.util.HashSet<>(itemIds).size()) {
+      throw authorizationService.missingResource(
+          userId, "Algum item informado não foi encontrado.", NO_ITEM_ACCESS);
+    }
+    for (Item item : found) {
+      if (!authorizationService.canViewInventory(userId, inventoryOf(item))) {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, NO_ITEM_ACCESS);
+      }
     }
   }
 
-  private Item requireItem(long itemId) {
-    return itemRepository
-        .findById(itemId)
-        .orElseThrow(
-            () ->
-                new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "Item não encontrado com o ID: " + itemId));
+  private static final String NO_ITEM_ACCESS = "Sem acesso a este item.";
+
+  /**
+   * Item pedido por id, só para quem pode ver o inventário dele: inexistente e sem acesso respondem
+   * igual (403 com a mesma mensagem, ou 404 para o administrador). Toda checagem mais fina (operar,
+   * gerir) vem depois desta, então quem não vê o item nunca descobre se ele existe.
+   */
+  private Item requireItem(long itemId, long userId) {
+    return visibleItem(itemRepository.findById(itemId), itemId, userId);
   }
 
   /** Como {@link #requireItem}, mas travando a linha até o fim da transação. */
-  private Item requireItemForUpdate(long itemId) {
-    return itemRepository
-        .findByIdForUpdate(itemId)
-        .orElseThrow(
+  private Item requireItemForUpdate(long itemId, long userId) {
+    return visibleItem(itemRepository.findByIdForUpdate(itemId), itemId, userId);
+  }
+
+  private Item visibleItem(Optional<Item> found, long itemId, long userId) {
+    Item item =
+        found.orElseThrow(
             () ->
-                new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "Item não encontrado com o ID: " + itemId));
+                authorizationService.missingResource(
+                    userId, "Item não encontrado com o ID: " + itemId, NO_ITEM_ACCESS));
+    if (!authorizationService.canViewInventory(userId, inventoryOf(item))) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, NO_ITEM_ACCESS);
+    }
+    return item;
   }
 
   private Inventory inventoryOf(Item item) {
     if (item.inventory() == null) {
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sem acesso a este item.");
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, NO_ITEM_ACCESS);
     }
     return item.inventory();
   }
@@ -160,7 +164,7 @@ public class ItemService {
    */
   @Transactional
   public Item validateItem(long itemId, long userId, Long roomId) {
-    Item item = requireItem(itemId);
+    Item item = requireItem(itemId, userId);
     Inventory inventory = inventoryOf(item);
     authorizationService.requireOperateInventory(userId, inventory);
     requireOpen(inventory);
@@ -186,7 +190,7 @@ public class ItemService {
    */
   @Transactional
   public Item markNotFound(long itemId, long userId, String reason) {
-    Item item = requireItemForUpdate(itemId);
+    Item item = requireItemForUpdate(itemId, userId);
     Inventory inventory = inventoryOf(item);
     authorizationService.requireOperateInventory(userId, inventory);
     if (inventory.status() == Inventory.Status.CONCLUIDO) {
@@ -238,7 +242,7 @@ public class ItemService {
    */
   @Transactional
   public Item invalidateItem(long itemId, long userId) {
-    Item item = requireItem(itemId);
+    Item item = requireItem(itemId, userId);
     Inventory inventory = inventoryOf(item);
     if (!authorizationService.canManageInventory(userId, inventory)) {
       throw new ResponseStatusException(
@@ -380,7 +384,7 @@ public class ItemService {
    */
   @Transactional
   public Item updateItem(ItemDto updatedItem, long userId) {
-    Item existingItem = requireItem(updatedItem.id());
+    Item existingItem = requireItem(updatedItem.id(), userId);
     Inventory inventory = inventoryOf(existingItem);
     authorizationService.requireOperateInventory(userId, inventory);
     boolean validationChanged = updatedItem.isValid() != existingItem.isValid();
@@ -571,7 +575,7 @@ public class ItemService {
   @Transactional
   public Item updateItemNotes(
       Long itemId, Long expectedVersion, List<ObservationDto> newNotes, long userId) {
-    Item existingItem = requireItemForUpdate(itemId);
+    Item existingItem = requireItemForUpdate(itemId, userId);
     authorizationService.requireOperateInventory(userId, inventoryOf(existingItem));
 
     if (expectedVersion == null) {

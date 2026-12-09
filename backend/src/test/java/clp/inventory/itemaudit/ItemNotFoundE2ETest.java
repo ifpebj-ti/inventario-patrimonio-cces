@@ -240,13 +240,19 @@ class ItemNotFoundE2ETest {
   void unknownItemIsNotFound() {
     Scenario s = new Scenario();
 
+    // O administrador enxerga tudo: inexistente é 404. Quem não é administrador recebe 403, igual
+    // ao item de outro setor, para o id não revelar o que existe (ExistenceOracleE2ETest).
+    assertThat(
+            status(
+                s.admin, HttpMethod.PATCH, "/item/999999999/not-found", Map.of("reason", REASON)))
+        .isEqualTo(HttpStatus.NOT_FOUND);
     assertThat(
             status(
                 s.operator,
                 HttpMethod.PATCH,
                 "/item/999999999/not-found",
                 Map.of("reason", REASON)))
-        .isEqualTo(HttpStatus.NOT_FOUND);
+        .isEqualTo(HttpStatus.FORBIDDEN);
   }
 
   // ------------------------------------------------------ item não localizado fica travado

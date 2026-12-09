@@ -38,6 +38,9 @@ public class AuthorizationService {
   public static final String MANAGE_SECTOR = "MANAGE_SECTOR";
   public static final String MANAGE_ITEM = "MANAGE_ITEM";
 
+  /** Mensagem única de "sem acesso", igual para o inventário que não existe e o que não se vê. */
+  public static final String NO_INVENTORY_ACCESS = "Sem acesso a este inventário.";
+
   /** Permissões que dão leitura no setor: a Consulta e as de gestão, que a incluem. */
   public static final List<String> VIEW_PERMISSIONS =
       List.of(VIEW_SECTOR, MANAGE_ITEM, MANAGE_SECTOR);
@@ -186,9 +189,34 @@ public class AuthorizationService {
     return canViewSector(userId, inventory.sector().id());
   }
 
+  /**
+   * Resposta para um recurso pedido por id que não existe. Para o administrador, que enxerga tudo,
+   * é 404. Para os demais é a mesma resposta de "existe, mas você não tem acesso" (403, mesma
+   * mensagem): se fosse 404, qualquer um poderia varrer ids sequenciais e descobrir o que existe em
+   * outros setores.
+   */
+  public ResponseStatusException missingResource(
+      long userId, String notFoundMessage, String forbiddenMessage) {
+    return isAdmin(userId)
+        ? new ResponseStatusException(HttpStatus.NOT_FOUND, notFoundMessage)
+        : new ResponseStatusException(HttpStatus.FORBIDDEN, forbiddenMessage);
+  }
+
+  /**
+   * Inventário pedido por id, só para quem pode vê-lo: inexistente e sem acesso respondem igual
+   * (veja {@link #missingResource}). Toda checagem mais fina (gerir, operar) vem depois desta.
+   */
+  public Inventory visibleInventory(Optional<Inventory> found, long userId) {
+    Inventory inventory =
+        found.orElseThrow(
+            () -> missingResource(userId, "Inventário não encontrado.", NO_INVENTORY_ACCESS));
+    requireViewInventory(userId, inventory);
+    return inventory;
+  }
+
   public void requireViewInventory(long userId, Inventory inventory) {
     if (!canViewInventory(userId, inventory)) {
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Sem acesso a este inventário.");
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, NO_INVENTORY_ACCESS);
     }
   }
 

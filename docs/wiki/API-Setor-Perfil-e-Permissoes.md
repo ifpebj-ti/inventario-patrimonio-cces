@@ -470,6 +470,23 @@ Para quem já tinha algo montado em cima da versão 1.x. **Mudança incompatíve
 - A migration 7.0 converte os dados: cada alocação recebe o perfil que o usuário tinha como cargo (sem perfil vira
   Consulta); quem era `ADMIN_ORGANIZATION` vira administrador (e as alocações dele viram Gestor de Setor).
 
+## Id inexistente e id sem acesso (`403` × `404`)
+
+Nas rotas por id de **inventário, item e sala** (e na listagem e criação de salas por setor), quem **não é
+administrador** recebe a **mesma resposta** para um id que existe em outro setor e para um que não existe:
+`403`, com a mesma mensagem (`"Sem acesso a este inventário."`, `"Sem acesso a este item."`, `"Sem acesso a
+este setor."`, `"Sem acesso a esta sala."`). Assim os ids sequenciais não servem para descobrir o que existe
+em outros setores. O **administrador**, que enxerga tudo, continua recebendo `404` para o que não existe.
+
+A ordem é: primeiro "pode ver?" (resposta acima), depois a checagem mais fina (gerir, operar, validar), que
+mantém as mensagens próprias (`"Somente o admin ou o responsável pelo setor pode finalizar o inventário."`):
+quem chega a ela já sabe que o recurso existe. `PUT /inventory/{id}` com um inventário inexistente passa a dar
+`404` para o administrador (antes `400`). `POST /item/pdf` com algum id inexistente responde como id sem acesso
+(administrador: `404`), em vez de gerar o PDF só com os ids que achou.
+
+Setores (`GET /sectors/{id}` etc.) já respondiam `403` a quem não pode ver, existindo ou não. Usuário por id
+(alocação) segue `404`: o gestor já enxerga a lista de usuários alocáveis.
+
 ## Formato de erro (RFC 7807)
 
 Todo erro da API tem `Content-Type: application/problem+json` e os campos `status`, `title` e `detail`:
@@ -523,6 +540,7 @@ Validação da lista: cada elemento precisa de `content`; em branco é ignorado;
 | 2.6 | 2026-11-21 | **Contrato:** sessão revogável (FIN-08). O JWT passa de 24 h para 8 h e leva `jti` e `ver` (token sem eles é `401`); entra `POST /auth/logout` (`204`, encerra só a sessão do token; token encerrado dá `401` "Sessão encerrada"); desativar a conta e trocar/desligar a senha da conta de sistema encerram todas as sessões. Migration `15.0.xml` (`im_user.token_version` e `im_revoked_token`). |
 | 2.7 | 2026-11-21 | **Contrato:** item com histórico de validação (qualquer linha em `im_item_audit`) não é mais excluído (FIN-09): `delete-item` e `DELETE /inventory/{id}` dão `409` legível em vez de `500`; `DELETE /inventory/clear-items` remove só os itens sem histórico e responde `200` com `{ removed, kept, message }` (antes `204`); `POST /inventory/add-items` só recusa (`409`) enquanto houver item sem histórico e rejeita a linha que repete o código de um item que ficou (`400`, "Código já consta no inventário"); `POST /inventory/validate-sheet` com `inventoryId` aplica as mesmas regras. Erros do MVC e `ResponseStatusException` passam a sair como RFC 7807 (`application/problem+json`, motivo em `detail`). |
 | 2.8 | 2026-12-08 | **Contrato:** formato de erro único (FIN-10). Todo erro sai em RFC 7807 (`application/problem+json`, motivo em `detail`); erro inesperado é `500` com mensagem genérica e `occurrenceId`; texto de exceção de framework nunca é devolvido; um `IllegalArgumentException` que não é validação nossa vira `400` genérico. `GET /inventory/inventory-items` valida `page >= 0` e `1 <= pageSize <= 5000` (`400`). O corpo dos erros de `new-inventory`, `PUT /inventory/{id}`, `add-single-item`, `inventory-items`, `user-inventories` e dos PDFs deixa de ser texto puro ou vazio e passa a ser `problem+json`. |
+| 3.2 | 2026-12-12 | **Contrato:** id inexistente deixa de se distinguir de id sem acesso (FIN-19). Em inventário, item e sala por id, quem não é administrador recebe `403` com a mesma mensagem nos dois casos (antes `404` para o inexistente e `403` para o de outro setor, o que permitia varrer ids sequenciais). O administrador segue com `404`. `PUT /inventory/{id}` inexistente passa de `400` para `404` (administrador) e `POST /item/pdf` com id inexistente deixa de ser ignorado em silêncio. |
 | 3.1 | 2026-12-11 | **Contrato:** erros de autenticação em RFC 7807 (FIN-18). Os `401` do filtro de token (`Token inválido`, `Conta desativada`, `Sessão encerrada`) deixam de ser `{"error": "..."}` em ISO-8859-1 e passam a `application/problem+json` em UTF-8 (`status`, `title`, `detail`); o `403` sem token ou sem permissão e o que cai em `/error` saem no mesmo formato, sem a página "Whitelabel" nem os campos `timestamp` e `path` do framework. Os status não mudam (sem token continua `403`). |
 | 3.0 | 2026-12-10 | Auditoria dos atos administrativos (FIN-14). Nada existente muda de contrato, mas `ItemAuditDto` ganha `actorRole` (`ADMIN` ou `MEMBER`; nulo nos registros antigos) e `POST /inventory/add-single-item` passa a devolver o `id` verdadeiro do item criado (antes `0`). Setor, cargo, sala, alocação, papel de administrador e ativação de usuário passam a gravar `im_admin_audit` (migration `17.0.xml`), e criar, editar, excluir e finalizar inventário e incluir, remover, limpar e importar itens passam a gravar `im_inventory_audit`. Só o ato que muda algo e é aceito vira linha. |
 | 2.9 | 2026-12-09 | **Contrato:** observações do item com versão (FIN-13). `PATCH /item/{id}/notes` passa a exigir o cabeçalho `If-Match` com a `notesVersion` que o cliente viu (com ou sem aspas): ausente dá `428`, malformado `400`, versão desatualizada `409` (nada é gravado). `ItemDto` ganha `notesVersion` (sobe a cada mudança nas observações, inclusive ao marcar como não localizado; não sobe ao editar os dados do item) e a resposta do `PATCH` traz o `ETag`. A lista é validada: observação sem `content` ou com mais de 1000 caracteres, ou mais de 50 observações, dá `400`; conteúdo em branco continua ignorado. Falha de concorrência em qualquer endpoint dá `409` (não `500`). O CORS libera `If-Match`. Migration `16.0.xml` (`im_item.notes_version`). |

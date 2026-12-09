@@ -47,13 +47,15 @@ public class RoomService {
 
   @Transactional(readOnly = true)
   public List<RoomDto> list(long sectorId, long actingUserId) {
-    requireSector(sectorId);
     authorizationService.requireViewSector(actingUserId, sectorId);
+    requireSector(sectorId);
     return roomRepository.findBySector_IdOrderByName(sectorId).stream().map(this::toDto).toList();
   }
 
   @Transactional
   public RoomDto create(long sectorId, String name, long actingUserId) {
+    // Primeiro "pode ver o setor?": setor inexistente e setor de outro respondem igual (403).
+    authorizationService.requireViewSector(actingUserId, sectorId);
     Sector sector = requireSector(sectorId);
     authorizationService.requireSectorPermission(actingUserId, sectorId);
     String display = validName(name);
@@ -81,7 +83,7 @@ public class RoomService {
 
   @Transactional
   public RoomDto rename(long roomId, String name, long actingUserId) {
-    Room room = requireRoom(roomId);
+    Room room = requireRoom(roomId, actingUserId);
     long sectorId = room.sector().id();
     authorizationService.requireSectorPermission(actingUserId, sectorId);
     String display = validName(name);
@@ -116,7 +118,7 @@ public class RoomService {
 
   @Transactional
   public void delete(long roomId, long actingUserId) {
-    Room room = requireRoom(roomId);
+    Room room = requireRoom(roomId, actingUserId);
     authorizationService.requireSectorPermission(actingUserId, room.sector().id());
     if (!isDeletable(room.id())) {
       throw new ResponseStatusException(
@@ -223,10 +225,23 @@ public class RoomService {
             () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Setor não encontrado."));
   }
 
-  private Room requireRoom(long roomId) {
-    return roomRepository
-        .findById(roomId)
-        .orElseThrow(
-            () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Sala não encontrada."));
+  private static final String NO_ROOM_ACCESS = "Sem acesso a esta sala.";
+
+  /**
+   * Sala pedida por id, só para quem pode ver o setor dela: inexistente e de outro setor respondem
+   * igual (403 com a mesma mensagem, ou 404 para o administrador).
+   */
+  private Room requireRoom(long roomId, long actingUserId) {
+    Room room =
+        roomRepository
+            .findById(roomId)
+            .orElseThrow(
+                () ->
+                    authorizationService.missingResource(
+                        actingUserId, "Sala não encontrada.", NO_ROOM_ACCESS));
+    if (!authorizationService.canViewSector(actingUserId, room.sector().id())) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, NO_ROOM_ACCESS);
+    }
+    return room;
   }
 }
