@@ -81,7 +81,7 @@ openssl rand -hex 32
 
 ## Deploy em Produção na OCI
 
-O passo a passo do go-live (domínio, DNS, Terraform, Nginx com TLS, Portainer, backup e restauração), a operação do dia a dia e a solução de problemas estão em [Deploy em Produção na OCI](./Deploy-em-Produção-OCI) (arquivo `docs/wiki/Deploy-em-Producao-OCI.md`).
+O passo a passo do go-live (domínio, DNS, Terraform, Nginx com TLS, Portainer, backup e restauração), a operação do dia a dia e a solução de problemas estão em [Deploy em Produção na OCI](./wiki/Deploy-em-Producao-OCI.md) (arquivo `docs/wiki/Deploy-em-Producao-OCI.md`).
 
 ## Imagens Publicadas No GHCR
 
@@ -97,7 +97,7 @@ Cada tag de release do GHCR é uma imagem multi-arquitetura, com variantes `linu
 Em produção usa-se o `docker-compose.production.yml`, que não constrói nada: ele puxa `ghcr.io/ifpebj-ti/inventarium-back` e `inventarium-front` na tag `IMAGE_TAG` (padrão `latest`). Ele também:
 
 - fixa o nome do projeto (`inventarium`) e do volume do banco (`inventarium_postgres-data`), para que mudar o diretório ou recriar a stack no Portainer não aponte para um volume novo e vazio;
-- publica as portas do backend e do frontend apenas em `127.0.0.1`; quem atende a internet é o Nginx do host;
+- publica as portas do backend e do frontend apenas em `127.0.0.1`; quem recebe a internet é o Load Balancer com WAF da OCI, que encaminha ao Nginx do host (a VM não aceita acesso web direto);
 - não publica a porta do Postgres.
 
 Configure a stack da VM ou o `.env` protegido (permissão `0600`) com:
