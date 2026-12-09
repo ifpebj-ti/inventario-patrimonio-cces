@@ -48,10 +48,8 @@ public class SecurityFilter extends OncePerRequestFilter {
   }
 
   private void reject(HttpServletResponse response, String message) throws IOException {
-    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-    response.setContentType("application/json");
     response.setHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"");
-    response.getWriter().write("{\"error\":\"" + message + "\"}");
+    ProblemResponses.write(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized", message);
   }
 
   @Override

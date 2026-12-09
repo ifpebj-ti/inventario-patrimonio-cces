@@ -11,24 +11,13 @@ essas rotas não foram tocadas por este trabalho.
 ## Antes de implementar: comportamentos não óbvios
 
 - **Toda rota abaixo exige `Authorization: Bearer <jwt>`.** Sem header, a resposta é `403
-  Forbidden` — não `401` — porque o `SecurityConfig` ainda não tem um `AuthenticationEntryPoint`
-  customizado (é um TODO em aberto no backend).
+  Forbidden` — não `401` (o status é o de sempre; o corpo é RFC 7807, veja "Formato de erro").
 - **Um JWT com assinatura válida mas cujo `subject` não existe mais em `im_user`** (ex: banco recriado) faz as rotas que checam permissão (`/sectors`, `/roles`, `/permissions`,
   `/users/{id}/sectors/{sectorId}` e `PATCH /users/{id}/administrator`) responderem `401 Unauthorized`,
   não `403`. É o único caso em que essas rotas devolvem 401 em vez de 403.
-- **O corpo de erro nunca tem um campo `message`.** O backend não tem `@ControllerAdvice`/handler
-  próprio, então quem responde é o tratamento padrão do Spring Boot, que por padrão omite a
-  mensagem detalhada. O corpo de qualquer erro (400/401/403/404/409) tem sempre este formato:
-  ```json
-  {
-    "timestamp": "2026-10-03T20:21:58.929+00:00",
-    "status": 403,
-    "error": "Forbidden",
-    "path": "/sectors"
-  }
-  ```
-  **Não dá para montar uma mensagem de erro para o usuário a partir do corpo da resposta** — use
-  somente o status HTTP para decidir o que mostrar na tela.
+- **O corpo de erro é RFC 7807** (`application/problem+json`, UTF-8) com `status`, `title` e `detail`; não
+  existe campo `message`, `timestamp` nem `path`. Veja "Formato de erro (RFC 7807)". Decida o que mostrar
+  pelo status; `detail` é um texto nosso e pode ser exibido.
 - **CORS: só as origens configuradas em `CORS_ALLOWED_ORIGINS` chamam a API pelo navegador.** O
   padrão é `http://localhost:3000`; em produção, `https://inventariumifpe.me`. Uma origem não
   listada recebe `403` já no preflight. São aceitos apenas os headers `Authorization` e
@@ -125,7 +114,7 @@ entrar de novo uma vez.
   valer mesmo antes de expirar. Os tokens de outros dispositivos da mesma conta continuam valendo. Repetir
   com o mesmo token já encerrado dá `401`, como qualquer token recusado. O front chama antes de apagar o
   cookie e não depende da resposta.
-- Qualquer rota com token encerrado responde `401` com `{ "error": "Sessão encerrada" }`.
+- Qualquer rota com token encerrado responde `401` em RFC 7807, com `detail` "Sessão encerrada".
 - **Encerram todas as sessões da conta** (sobe a `ver`): desativar a conta (reativar não devolve os tokens
   antigos) e trocar ou desligar a `SYSTEM_ADMIN_PASSWORD` da conta de sistema, no startup do backend. Subir
   o backend com a mesma senha não derruba ninguém. Como a gestão não enxerga nem desativa a conta de
@@ -489,7 +478,10 @@ Todo erro da API tem `Content-Type: application/problem+json` e os campos `statu
 - `409`: conflito com o estado atual, por exemplo apagar o que tem histórico de validação.
 - `500`: `detail` é sempre "Erro interno. Informe o código de ocorrência ao suporte." e vem com `occurrenceId` (12 caracteres hexadecimais). O mesmo código está na linha de log do erro, que traz só a classe da exceção, a da causa raiz, o SQLSTATE e a rota, sem mensagem, SQL nem nome de constraint. A pilha completa só aparece com o log em `DEBUG`.
 
-O cliente deve decidir pelo status e mostrar `detail`; mostrar o `occurrenceId` no `500` ajuda o suporte. As respostas `401` do filtro de autenticação continuam em `{"error": "..."}`.
+- `401` e `403` do filtro de autenticação e do Spring Security (token inválido, conta desativada, sessão encerrada, sem token): também RFC 7807 em UTF-8, com texto fixo em `detail` (`"Token inválido"`, `"Conta desativada"`, `"Sessão encerrada"`, `"Acesso negado. Informe um token de sessão válido."`). O `401` leva `WWW-Authenticate: Bearer error="invalid_token"`. Sem token o status continua `403`.
+- O que o container ou o Spring sinalizam por `/error` sai igual, com `detail` genérico, qualquer que seja o `Accept`: a página "Whitelabel Error Page" e o JSON do framework (`timestamp`, `path`) não existem mais.
+
+O cliente deve decidir pelo status e mostrar `detail`; mostrar o `occurrenceId` no `500` ajuda o suporte. `instance`, quando presente, é a rota pedida. Fora do alcance do backend, o Nginx ainda responde com a página dele quando recusa a requisição antes de repassá-la (por exemplo, URI acima de 8 KB).
 
 ## Observações do item e versão (`PATCH /item/{id}/notes`)
 
@@ -531,5 +523,6 @@ Validação da lista: cada elemento precisa de `content`; em branco é ignorado;
 | 2.6 | 2026-11-21 | **Contrato:** sessão revogável (FIN-08). O JWT passa de 24 h para 8 h e leva `jti` e `ver` (token sem eles é `401`); entra `POST /auth/logout` (`204`, encerra só a sessão do token; token encerrado dá `401` "Sessão encerrada"); desativar a conta e trocar/desligar a senha da conta de sistema encerram todas as sessões. Migration `15.0.xml` (`im_user.token_version` e `im_revoked_token`). |
 | 2.7 | 2026-11-21 | **Contrato:** item com histórico de validação (qualquer linha em `im_item_audit`) não é mais excluído (FIN-09): `delete-item` e `DELETE /inventory/{id}` dão `409` legível em vez de `500`; `DELETE /inventory/clear-items` remove só os itens sem histórico e responde `200` com `{ removed, kept, message }` (antes `204`); `POST /inventory/add-items` só recusa (`409`) enquanto houver item sem histórico e rejeita a linha que repete o código de um item que ficou (`400`, "Código já consta no inventário"); `POST /inventory/validate-sheet` com `inventoryId` aplica as mesmas regras. Erros do MVC e `ResponseStatusException` passam a sair como RFC 7807 (`application/problem+json`, motivo em `detail`). |
 | 2.8 | 2026-12-08 | **Contrato:** formato de erro único (FIN-10). Todo erro sai em RFC 7807 (`application/problem+json`, motivo em `detail`); erro inesperado é `500` com mensagem genérica e `occurrenceId`; texto de exceção de framework nunca é devolvido; um `IllegalArgumentException` que não é validação nossa vira `400` genérico. `GET /inventory/inventory-items` valida `page >= 0` e `1 <= pageSize <= 5000` (`400`). O corpo dos erros de `new-inventory`, `PUT /inventory/{id}`, `add-single-item`, `inventory-items`, `user-inventories` e dos PDFs deixa de ser texto puro ou vazio e passa a ser `problem+json`. |
+| 3.1 | 2026-12-11 | **Contrato:** erros de autenticação em RFC 7807 (FIN-18). Os `401` do filtro de token (`Token inválido`, `Conta desativada`, `Sessão encerrada`) deixam de ser `{"error": "..."}` em ISO-8859-1 e passam a `application/problem+json` em UTF-8 (`status`, `title`, `detail`); o `403` sem token ou sem permissão e o que cai em `/error` saem no mesmo formato, sem a página "Whitelabel" nem os campos `timestamp` e `path` do framework. Os status não mudam (sem token continua `403`). |
 | 3.0 | 2026-12-10 | Auditoria dos atos administrativos (FIN-14). Nada existente muda de contrato, mas `ItemAuditDto` ganha `actorRole` (`ADMIN` ou `MEMBER`; nulo nos registros antigos) e `POST /inventory/add-single-item` passa a devolver o `id` verdadeiro do item criado (antes `0`). Setor, cargo, sala, alocação, papel de administrador e ativação de usuário passam a gravar `im_admin_audit` (migration `17.0.xml`), e criar, editar, excluir e finalizar inventário e incluir, remover, limpar e importar itens passam a gravar `im_inventory_audit`. Só o ato que muda algo e é aceito vira linha. |
 | 2.9 | 2026-12-09 | **Contrato:** observações do item com versão (FIN-13). `PATCH /item/{id}/notes` passa a exigir o cabeçalho `If-Match` com a `notesVersion` que o cliente viu (com ou sem aspas): ausente dá `428`, malformado `400`, versão desatualizada `409` (nada é gravado). `ItemDto` ganha `notesVersion` (sobe a cada mudança nas observações, inclusive ao marcar como não localizado; não sobe ao editar os dados do item) e a resposta do `PATCH` traz o `ETag`. A lista é validada: observação sem `content` ou com mais de 1000 caracteres, ou mais de 50 observações, dá `400`; conteúdo em branco continua ignorado. Falha de concorrência em qualquer endpoint dá `409` (não `500`). O CORS libera `If-Match`. Migration `16.0.xml` (`im_item.notes_version`). |
