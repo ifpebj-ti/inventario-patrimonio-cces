@@ -70,8 +70,9 @@ Documentos disponiveis:
 13. [C4 - Componentes](./C4-Componentes)
 14. [Validação de Planilha](./Validacao-de-Planilha)
 15. [Estratégia de Testes](./Estrategia-de-Testes)
-16. [Manual de Uso](./Manual-de-Uso)
-17. [Guia de Segurança e Privacidade](./Guia-de-Seguranca-e-Privacidade)
+16. [Relatório de Testes de Carga](./Relatorio-de-Testes-de-Carga)
+17. [Manual de Uso](./Manual-de-Uso)
+18. [Guia de Segurança e Privacidade](./Guia-de-Seguranca-e-Privacidade)
 
 Os documentos pendentes ou parcialmente cobertos estao acompanhados em [Mapa da Documentação](./Mapa-da-Documentacao).
 

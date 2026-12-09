@@ -197,6 +197,8 @@ Para ver por pacote e por classe: `backend/build/reports/jacoco/test/html/index.
 
 **Alertas:** nenhum alerta é silenciado durante os testes; receber os avisos no Discord faz parte do que se quer provar. Esperados: `NginxRateLimitAcionado` no `limite`; `NginxPicoDeRequisicoes` e, se o servidor saturar, os de CPU, latência e pool do banco no `estresse`. O que o WAF bloqueia não chega ao Nginx e não gera alerta, por isso o `pico` pode não avisar nada.
 
+**Resultados:** a execução de 08/12/2026 está no [Relatório de Testes de Carga](./Relatorio-de-Testes-de-Carga). Todas as metas foram atendidas.
+
 **Como rodar:**
 
 ```bash
@@ -230,7 +232,7 @@ Quem altera comportamento escreve ou atualiza o teste no mesmo PR; PR sem teste 
 | Cobertura do frontend | Sem medição nem meta numérica |
 | Câmera e Login com Google | Só verificados manualmente em produção |
 | Exportação e fórmulas | A planilha é XLSX com células de texto (Apache POI), então valores começando por `=` não viram fórmula; não há teste que prove isso |
-| Testes de carga | Scripts prontos e validados no CI; execução em produção e relatório pendentes (seção 12) |
+| Testes de carga | Um gerador, um usuário e só operações sem gravação; o ponto de ruptura não foi atingido ([relatório](./Relatorio-de-Testes-de-Carga)) |
 | Navegador | CI usa Chromium e o Windows usa Edge; Firefox e Safari não são testados |
 | Check do ZAP | Não é obrigatório no ruleset |
 
@@ -241,3 +243,4 @@ Quem altera comportamento escreve ou atualiza o teste no mesmo PR; PR sem teste 
 | 1.0 | 2026-11-14 | Criação da página com camadas, comandos, cobertura, CI e lacunas. |
 | 1.1 | 2026-11-17 | Gate de cobertura de linhas na CI, com piso de 80%. |
 | 2.0 | 2026-12-06 | Reescrita: objetivos, escopo, risco, segurança, ambientes, critérios, rastreabilidade, relatórios na pipeline, defeitos e limitações; números da v8.6.4. |
+| 2.1 | 2026-12-08 | Execução dos testes de carga em produção e link para o relatório. |
