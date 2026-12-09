@@ -119,7 +119,7 @@ class ExistenceOracleE2ETest {
   }
 
   /** Cada rota por id, com o id existente (outro setor) e com um inventado. */
-  private List<Map.Entry<String, String>> routes(World w) {
+  private List<Map.Entry<String, String>> routes() {
     return List.of(
         Map.entry("GET /inventory/{inv}", "/inventory/%s"),
         Map.entry(
@@ -155,7 +155,7 @@ class ExistenceOracleE2ETest {
     World w = new World();
     for (String role : List.of(TestAccess.MANAGER, TestAccess.OPERATOR, TestAccess.CONSULT)) {
       User outsider = w.member(role);
-      for (var route : routes(w)) {
+      for (var route : routes()) {
         HttpMethod method = methodOf(route.getKey());
         Seen real =
             seen(outsider, method, route.getValue().formatted(realId(w, route.getKey())), null);
