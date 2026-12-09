@@ -14,7 +14,29 @@
 [![Cobertura do backend](https://img.shields.io/endpoint?style=flat-square&url=https%3A%2F%2Fraw.githubusercontent.com%2Fifpebj-ti%2Finventario-patrimonio-cces%2Fbadges%2Fcoverage-backend.json)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/releases/latest)
 [![DAST](https://img.shields.io/github/actions/workflow/status/ifpebj-ti/inventario-patrimonio-cces/dast.yml?branch=main&event=schedule&label=DAST&style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/dast.yml)
 
-Inventarium e um monorepo do projeto academico de gerenciamento de inventário. Ele agrupa a API backend, a aplicação web e a documentação do produto.
+**Inventarium** é uma aplicação web para o inventário patrimonial do IFPE, desenvolvida como projeto acadêmico. Este monorepo reúne a API, a aplicação web, a infraestrutura e a documentação. Está no ar em <https://inventariumifpe.me>.
+
+## O problema
+
+A conferência de bens costuma depender de planilhas soltas e anotações em papel: perde-se tempo, não se sabe quem conferiu o quê e é difícil achar divergências de localização. O Inventarium centraliza o levantamento por setor, permite conferir os itens lendo a etiqueta pelo celular, registra a trilha de auditoria e entrega a planilha do resultado.
+
+## Tecnologias
+
+| Camada | Tecnologias |
+| --- | --- |
+| Frontend | Next.js, React, TypeScript, Tailwind CSS |
+| Backend | Java 21, Spring Boot, Spring Security, JPA, Liquibase |
+| Banco | PostgreSQL 15 |
+| Infraestrutura | Docker, OCI (Terraform), Load Balancer com WAF, Nginx, Portainer |
+| Observabilidade | Prometheus, Loki, Tempo, Grafana, Alertmanager |
+| Qualidade e segurança | GitHub Actions, Playwright, JUnit, k6, CodeQL, Semgrep, Trivy, OWASP ZAP |
+
+## Links
+
+- [Wiki](https://github.com/ifpebj-ti/inventario-patrimonio-cces/wiki): documentação completa.
+- [Apresentação (relatório de sprint)](https://canva.link/1df0uvva66e2vrf).
+- [Protótipo no Figma](https://www.figma.com/design/HOwIU8CU44KSFvr5jJ7nS6/Gerencia-de-invent%C3%A1rios).
+- [Relatório de testes de carga](docs/wiki/Relatorio-de-Testes-de-Carga.md).
 
 ## Protótipo
 
@@ -318,3 +340,7 @@ Tags e GitHub Releases seguem o formato `vMAJOR.MINOR.PATCH` e são preparadas p
 ## Apresentação
 
 Apresentação disponível no [Canva](https://canva.link/1df0uvva66e2vrf)
+
+## Licença
+
+Distribuído sob a licença [Apache 2.0](LICENSE).

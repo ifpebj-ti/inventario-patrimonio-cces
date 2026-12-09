@@ -1,72 +1,64 @@
 # Documento de Modelagem de Dados
 
-Este documento descreve o modelo de dados implementado no Inventarium. A fonte de verdade é o changelog Liquibase em `backend/src/main/resources/db/changelog/changes/0.0.xml`, conferido com as entidades JPA em `backend/src/main/java/clp/inventory/model`.
+Modelo de dados implementado no Inventarium. A fonte de verdade são os changelogs Liquibase em `backend/src/main/resources/db/changelog/changes/` (incluídos por `db.changelog-master.xml`), conferidos com as entidades em `backend/src/main/java/clp/inventory/model`.
 
-O schema incorporou organizações, setores hierárquicos, perfis, permissões e a vinculação opcional de usuário a setor e perfil. O vínculo setorial de inventário e o histórico de validações ainda não foram implementados.
-
-## Visão Geral
+## Visão geral
 
 ```mermaid
 erDiagram
-    IM_ORGANIZATION ||--o{ IM_SECTOR : possui
-    IM_SECTOR ||--o{ IM_SECTOR : hierarquiza
-    IM_SECTOR ||--o{ IM_USER : vincula
-    IM_PROFILE ||--o{ IM_USER : atribui
-    IM_PROFILE ||--o{ IM_PROFILE_PERMISSION : agrega
-    IM_PERMISSION ||--o{ IM_PROFILE_PERMISSION : compõe
+    IM_SECTOR ||--o{ IM_ROOM : possui
+    IM_SECTOR ||--o{ IM_INVENTORY : agrupa
+    IM_SECTOR ||--o{ IM_SECTOR_ALLOCATION : recebe
+    IM_USER ||--o{ IM_SECTOR_ALLOCATION : participa
+    IM_ROLE ||--o{ IM_SECTOR_ALLOCATION : define
+    IM_ROLE ||--o{ IM_ROLE_PERMISSION : agrega
+    IM_PERMISSION ||--o{ IM_ROLE_PERMISSION : compoe
     IM_USER ||--o{ IM_INVENTORY : cria
-    IM_INVENTORY ||--o{ IM_ITEM : contém
+    IM_INVENTORY ||--o{ IM_ITEM : contem
+    IM_ROOM |o--o{ IM_ITEM : localiza
     IM_ITEM ||--o{ IM_OBSERVATION : possui
+    IM_ITEM ||--o{ IM_ITEM_AUDIT : registra
+    IM_USER ||--o{ IM_ITEM_AUDIT : executa
+    IM_USER ||--o{ IM_INVENTORY_AUDIT : executa
+    IM_USER ||--o{ IM_ADMIN_AUDIT : executa
 ```
 
-## Tabelas Implementadas
+## Tabelas
 
 | Tabela | Finalidade | Relações e regras principais |
 | --- | --- | --- |
-| `im_organization` | Organização ou instituição. | Possui setores; `name` é único. |
-| `im_sector` | Setor, departamento, campus ou unidade. | Pertence a uma organização e pode possuir setor pai. |
-| `im_profile` | Perfil funcional. | Possui permissões por associação N:N; `name` é único. |
-| `im_permission` | Permissão granular. | É atribuída a perfis; `name` é único. |
-| `im_profile_permission` | Associação perfil-permissão. | Chave primária composta por `id_profile` e `id_permission`. |
-| `im_user` | Pessoa autenticada pelo Google. | `email` e `google_id` são únicos; setor e perfil são opcionais na migração. |
-| `im_inventory` | Inventário patrimonial. | Pertence ao usuário criador por `id_user`. |
-| `im_room` | Sala de um setor. | `id_sector` obrigatório; `normalized_name` (sem caixa, acento e espaços repetidos) é único por setor. |
-| `im_item` | Bem de um inventário. | Código, QR Code e inventário são obrigatórios; inicia não validado. `id_room` é a sala cadastrada e `id_found_room` a sala em que foi encontrado na última validação. A antiga coluna de texto `locale` foi removida pela migration 9.0. |
-| `im_observation` | Observação textual de um item. | Conteúdo e item são obrigatórios. |
+| `im_user` | Pessoa ou conta de sistema. | `email` único (sem diferenciar maiúsculas) e `google_id` único; `google_id` é nulo se e somente se a conta é de sistema. `is_administrator`, `active`, `password_hash` (só contas por senha) e `token_version` (invalida sessões). |
+| `im_sector` | Setor responsável por bens. | `name` único; pode ser desativado. |
+| `im_role` | Cargo. | `name` único; permissões por associação N:N. |
+| `im_permission` | Permissão. | `name` único. |
+| `im_role_permission` | Associação cargo-permissão. | Chave composta `id_role` e `id_permission`. |
+| `im_sector_allocation` | Pessoa em um setor, com um cargo. | `id_user`, `id_sector` e `id_role` obrigatórios. |
+| `im_room` | Sala de um setor. | `normalized_name` (sem caixa, acento e espaços repetidos) é único por setor. |
+| `im_inventory` | Inventário. | Pertence a um setor (`id_sector`) e a um responsável (`id_user`). Nome único por responsável. `status` é `EM_ANDAMENTO` ou `CONCLUIDO`, e só o concluído tem `completed_at`. |
+| `im_item` | Bem de um inventário. | Código único dentro do inventário; `validation_status` é `PENDENTE`, `VALIDADO` ou `NAO_LOCALIZADO`; `id_room` é a sala cadastrada e `id_found_room` a sala em que foi encontrado; `notes_version` controla edição concorrente das observações. |
+| `im_observation` | Observação textual de um item. | Conteúdo e item obrigatórios. |
+| `im_item_audit` | Trilha de conferência dos itens. | Autor, setor, papel, evento, sala esperada e encontrada, divergência. |
+| `im_inventory_audit` | Trilha de inventários, itens, exportações e envios. | Ids sem chave estrangeira para o item, para o histórico não impedir a exclusão. |
+| `im_admin_audit` | Trilha de atos administrativos. | Setor, cargo, sala, alocação, papel de administrador e ativação de usuário. |
+| `im_revoked_token` | Sessões encerradas no logout. | Identificador do token e validade. |
 
-## Perfis e Permissões
+## Cargos e permissões
 
-O Liquibase cria permissões de gestão de organização e setor, associação de usuário, operação de inventários, importação, validação e exportação. Os perfis iniciais são `ADMIN_ORGANIZATION`, `GESTOR_SETOR`, `OPERADOR_CAMPO` e `CONSULTA`.
+| Permissão | O que permite no setor |
+| --- | --- |
+| `VIEW_SECTOR` (Consultar) | Ler inventários, itens e observações; é a base das demais. |
+| `MANAGE_ITEM` (Gerenciar Item) | Validar itens e registrar observações. |
+| `MANAGE_SECTOR` (Gerenciar Setor) | Gerenciar inventários e itens e alocar pessoas. |
 
-`ADMIN_ORGANIZATION` recebe todas as permissões. `GESTOR_SETOR` e `OPERADOR_CAMPO` recebem subconjuntos operacionais. `CONSULTA` existe, mas ainda não possui permissão explícita de leitura; as rotas atuais também não aplicam autorização baseada nesses perfis.
+Cargos iniciais: **Gestor de Setor**, **Operador de Campo** e **Consulta**. O administrador não é um cargo: é a coluna `is_administrator`. O código confere permissões, nunca nomes de cargo.
 
-## Aderência ao Modelo Alvo
+## Regras de negócio
 
-| Elemento | Situação | Evidência |
-| --- | --- | --- |
-| Organizações | Implementado | Tabela, entidade, serviço e controlador. |
-| Setores e hierarquia | Implementado | `id_organization` e `id_parent_sector`. |
-| Perfis, permissões e associação N:N | Implementado | Tabelas, seeds Liquibase e entidades JPA. |
-| Usuário com setor e perfil | Implementado parcialmente | FKs e endpoints existem, mas os campos são opcionais. |
-| Inventário pertencente a setor | Pendente | `im_inventory` ainda possui apenas `id_user`. |
-| Autorização por setor e permissão | Pendente | O serviço de inventários valida ownership pelo usuário criador. |
-| Histórico e pendências entre setores | Pendente | Não há `im_validation_history` nem fluxo correspondente. |
-
-## Regras de Negócio Atuais
-
-- A autenticação é delegada ao Google; não há senha local em `im_user`.
-- `GOOGLE_ALLOWED_DOMAINS` pode restringir a criação de usuários.
-- O nome do inventário é único por usuário na aplicação.
-- O código do item não pode se repetir no mesmo inventário durante a importação.
-- Valores monetários são armazenados em centavos; QR Codes são UUIDs textuais persistidos.
-
-## Próximas Evoluções
-
-1. Adicionar `id_sector` obrigatório em `im_inventory`.
-2. Tornar setor e perfil obrigatórios em `im_user` após saneamento dos dados.
-3. Implementar `im_validation_history` e pendências entre setores.
-4. Aplicar autorização por setor e permissão em todas as rotas patrimoniais.
-5. Criar uma permissão explícita de leitura para `CONSULTA`.
+- Quem usa o Google não tem senha no banco; `GOOGLE_ALLOWED_DOMAINS` restringe a criação de usuários.
+- Valores monetários são armazenados em centavos; QR Codes são UUIDs persistidos.
+- O inventário só é finalizado sem itens pendentes.
+- Itens com histórico de conferência não são excluídos.
+- As unicidades (nome do inventário, código do item, sala, setor) são garantidas pelo banco, inclusive sob concorrência.
 
 ## Histórico
 
@@ -74,3 +66,4 @@ O Liquibase cria permissões de gestão de organização e setor, associação d
 | --- | --- | --- |
 | 1.0 | 2026-09-08 | Criação do documento inicial. |
 | 2.0 | 2026-09-27 | Atualização para organizações, setores, perfis e permissões. |
+| 3.0 | 2026-12-08 | Reescrito para o modelo atual: setores, cargos por alocação, salas, auditorias e revogação de sessão. |
