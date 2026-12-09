@@ -218,6 +218,12 @@ export const UsersScreen = () => {
       <ListFilters
         title="Filtrar usuários"
         ariaLabel="Filtros dos usuários"
+        onClear={() => {
+          setSearch('')
+          setFilter('all')
+          setActiveFilter('all')
+          setSectorFilter('all')
+        }}
         active={[
           ...(search.trim()
             ? [{ label: `Busca: ${search.trim()}`, clear: () => setSearch('') }]

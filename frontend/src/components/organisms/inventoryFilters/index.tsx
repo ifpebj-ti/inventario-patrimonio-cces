@@ -16,6 +16,7 @@ import { Label as UiLabel } from '@/components/ui/label'
 import { Input as UiInput } from '@/components/ui/input'
 
 import {
+  FilterX,
   Search,
   SlidersHorizontal,
   X,
@@ -168,6 +169,17 @@ export const InventoryFilters = (props: Props) => {
                 onValueChange={props.onYear}
               />
             </UiLabel>
+          </div>
+          <div className="flex justify-end">
+            <UiButton
+              variant="outline"
+              size="sm"
+              type="button"
+              onClick={props.onClear}
+              disabled={active.length === 0}
+            >
+              <FilterX /> Limpar filtros
+            </UiButton>
           </div>
         </CollapsibleContent>
       </Collapsible>

@@ -213,6 +213,10 @@ export const SectorsScreen = () => {
       <ListFilters
         title="Filtrar setores"
         ariaLabel="Filtros dos setores"
+        onClear={() => {
+          setSearch('')
+          setFilter('all')
+        }}
         active={[
           ...(search.trim()
             ? [{ label: `Busca: ${search.trim()}`, clear: () => setSearch('') }]

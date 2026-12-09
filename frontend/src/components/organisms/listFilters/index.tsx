@@ -1,7 +1,13 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronUp, SlidersHorizontal, X } from 'lucide-react'
+import {
+  ChevronDown,
+  ChevronUp,
+  FilterX,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react'
 import { Card as UiCard } from '@/components/ui/card'
 import { Badge as UiBadge } from '@/components/ui/badge'
 import { Button as UiButton } from '@/components/ui/button'
@@ -19,10 +25,17 @@ type Props = {
   title: string
   ariaLabel: string
   active: ActiveFilter[]
+  onClear: () => void
   children: ReactNode
 }
 
-export function ListFilters({ title, ariaLabel, active, children }: Props) {
+export function ListFilters({
+  title,
+  ariaLabel,
+  active,
+  onClear,
+  children,
+}: Props) {
   const [collapsed, setCollapsed] = useState(false)
   const fieldsId = `${ariaLabel.replace(/\s+/g, '-').toLowerCase()}-fields`
 
@@ -54,6 +67,17 @@ export function ListFilters({ title, ariaLabel, active, children }: Props) {
         <CollapsibleContent id={fieldsId} className="space-y-4">
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {children}
+          </div>
+          <div className="flex justify-end">
+            <UiButton
+              variant="outline"
+              size="sm"
+              type="button"
+              onClick={onClear}
+              disabled={active.length === 0}
+            >
+              <FilterX /> Limpar filtros
+            </UiButton>
           </div>
         </CollapsibleContent>
       </Collapsible>
