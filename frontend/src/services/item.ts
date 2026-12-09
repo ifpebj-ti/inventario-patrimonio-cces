@@ -66,7 +66,6 @@ const sendSheetErrorMessage = (error: unknown): string => {
 // Requisição para pegar item por Id
 export const getItemByIdRequest = async (itemId: number): Promise<Item> => {
   const response = await api.get<Item>(`/item/${itemId}`)
-  console.log(response.data)
   return response.data
 }
 
@@ -76,12 +75,20 @@ export const updateItemRequest = async (updatedItem: Item): Promise<Item> => {
   return response.data
 }
 
-// O backend não devolve texto de erro no corpo, então a mensagem vem do status ao salvar um item:
-// 403 (desvalidar ou editar dados é do gestor do setor) e 409 (item validado ou inventário
-// finalizado: só observações podem mudar).
+// Mensagem de erro ao salvar um item. O motivo do 400/409 vem do backend em `detail` (RFC 7807,
+// texto escrito por nós: código duplicado, item validado etc.); sem ele, vale a mensagem do status.
 export const updateItemErrorMessage = (error: unknown): string => {
   if (axios.isAxiosError(error)) {
-    switch (error.response?.status) {
+    const status = error.response?.status
+    const detail = (error.response?.data as { detail?: unknown } | undefined)
+      ?.detail
+    if (
+      (status === 400 || status === 409) &&
+      typeof detail === 'string' &&
+      detail.trim()
+    )
+      return detail
+    switch (status) {
       case 403:
         return 'Seu cargo neste setor não permite esta alteração. Desvalidar um item e editar os dados é do gestor do setor.'
       case 409:

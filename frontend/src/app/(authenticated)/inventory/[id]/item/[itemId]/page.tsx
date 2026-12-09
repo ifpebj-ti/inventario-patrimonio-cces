@@ -25,6 +25,7 @@ import { Textarea as UiTextarea } from '@/components/ui/textarea'
 import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import type { Item, Observation } from '@/commons/models/item'
+import { formatMoney, moneyInputValue, parseMoney } from '@/commons/utils/money'
 import {
   getItemByIdRequest,
   updateItemRequest,
@@ -52,7 +53,7 @@ const draftFrom = (item: Item): Draft => ({
   responsible: item.responsible || '',
   locale: item.locale || '',
   roomId: item.roomId != null ? String(item.roomId) : '',
-  price: String(item.price ?? '').replace('.', ','),
+  price: moneyInputValue(item.price),
 })
 
 export default function ItemDetailPage() {
@@ -103,8 +104,8 @@ export default function ItemDetailPage() {
   const saveItem = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!item || !draft || busy) return
-    const price = Number(draft.price.trim().replace(',', '.'))
-    if (!draft.price.trim() || !Number.isFinite(price) || price < 0) {
+    const price = parseMoney(draft.price)
+    if (price === null || price < 0) {
       setEditError('Informe um valor válido, maior ou igual a zero.')
       return
     }
@@ -266,13 +267,7 @@ export default function ItemDetailPage() {
                   ['Descrição', item.description],
                   ['Carga (responsável)', item.responsible],
                   ['Sala cadastrada', item.locale],
-                  [
-                    'Valor',
-                    Number(item.price).toLocaleString('pt-BR', {
-                      style: 'currency',
-                      currency: 'BRL',
-                    }),
-                  ],
+                  ['Valor', formatMoney(item.price)],
                 ].map(([label, value]) => (
                   <div key={label}>
                     <dt className="font-medium text-muted-foreground">
