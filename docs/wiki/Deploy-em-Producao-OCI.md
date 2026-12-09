@@ -811,7 +811,7 @@ Necessária **somente** para o cenário `estresse` do teste de carga. Os demais 
 
 **Desligar, na mesma janela:**
 
-1. `waf_rate_limit_exempt_cidrs = []` (ou remover a linha) e `terraform apply`.
+1. `waf_rate_limit_exempt_cidrs = []` (ou remover a linha) e `terraform apply`. O plano deve trocar a condição da regra de limite para `192.0.2.1/32`, o endereço reservado que representa "ninguém isento". Se ele disser `No changes` logo após um teste, a exceção continua ativa: confira com `terraform state show oci_waf_web_app_firewall_policy.main`.
 2. Apagar a linha `LOAD_TEST_CIDRS` do `edge.env` e rodar `sudo /opt/inventarium-app/bin/install-nginx-config.sh /opt/inventarium-app/src/nginx`.
 3. Conferir: `terraform plan` sem mudanças e `infra/scripts/waf-test.sh <lb_public_ip> block all` sem falhas.
 

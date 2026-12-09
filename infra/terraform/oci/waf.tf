@@ -144,9 +144,10 @@ resource "oci_waf_web_app_firewall_policy" "main" {
       action_name = local.waf_rate_action
 
       # Excecao temporaria do teste de carga (ADR 0015): tira o IP SO do limite por taxa; as regras de
-      # protecao continuam valendo para ele. Com a lista vazia a regra fica sem condicao.
-      condition_language = length(var.waf_rate_limit_exempt_cidrs) > 0 ? "JMESPATH" : null
-      condition          = length(var.waf_rate_limit_exempt_cidrs) > 0 ? "!address_in(connection.source.address, [${join(", ", [for cidr in var.waf_rate_limit_exempt_cidrs : "'${cidr}'"])}])" : null
+      # protecao continuam valendo para ele. A condicao e sempre enviada porque o provedor trata null como
+      # "manter o valor atual"; sem excecao, isenta so 192.0.2.1 (reservado para documentacao, RFC 5737).
+      condition_language = "JMESPATH"
+      condition          = "!address_in(connection.source.address, [${join(", ", [for cidr in(length(var.waf_rate_limit_exempt_cidrs) > 0 ? var.waf_rate_limit_exempt_cidrs : ["192.0.2.1/32"]) : "'${cidr}'"])}])"
 
       configurations {
         period_in_seconds          = 60
