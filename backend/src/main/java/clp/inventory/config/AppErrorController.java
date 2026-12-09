@@ -8,6 +8,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -20,7 +21,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class AppErrorController implements ErrorController {
 
-  @RequestMapping("/error")
+  // Todos os métodos, de propósito: o encaminhamento de erro mantém o método da requisição original
+  // (um POST recusado chega aqui como POST). O controlador só devolve texto fixo, sem alterar nada.
+  @RequestMapping(
+      value = "/error",
+      method = {
+        RequestMethod.GET,
+        RequestMethod.HEAD,
+        RequestMethod.POST,
+        RequestMethod.PUT,
+        RequestMethod.PATCH,
+        RequestMethod.DELETE,
+        RequestMethod.OPTIONS
+      })
   public ResponseEntity<ProblemDetail> error(HttpServletRequest request) {
     HttpStatus status = statusOf(request);
     ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detailFor(status));

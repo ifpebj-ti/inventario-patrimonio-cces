@@ -153,4 +153,15 @@ class FrameworkErrorPagesE2ETest {
     assertProblem(asJson, 500);
     assertThat(text(asHtml)).doesNotContain("Exception").doesNotContain("at clp.");
   }
+
+  @Test
+  void errorEndpointAnswersEveryMethodInProblemJson() {
+    for (HttpMethod method :
+        new HttpMethod[] {HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE}) {
+      var response =
+          http.exchange("/error", method, new HttpEntity<>(null, new HttpHeaders()), byte[].class);
+
+      assertProblem(response, 500);
+    }
+  }
 }
