@@ -136,7 +136,6 @@
 .inventory-reference .page-description { font-size: 12px; margin-top: 4px; }
 .inventory-reference > header { margin-bottom: -6px; }
 .inventory-reference .inventory-new-button { background: var(--primary); min-height: 38px; border-radius: 9px; font-size: 13px; box-shadow: 0 2px 5px color-mix(in srgb, var(--primary) 12%, transparent); }
-.inventory-reference header > div:last-child { width: 166px; }
 .inventory-filter-card { box-shadow: 0 2px 5px color-mix(in srgb, var(--foreground) 4%, transparent); padding: 14px 18px 20px; }
 .inventory-filter-card input, .inventory-filter-card select { min-height: 32px; height: 32px; padding-top: 6px; padding-bottom: 6px; border-radius: 8px; font-size: 11px; border-color: var(--border); }
 .inventory-filter-card input[type=search] { padding-left: 35px; }
