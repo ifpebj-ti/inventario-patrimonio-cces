@@ -41,7 +41,7 @@ Protótipo das telas no Figma: [Gerência de inventários](https://www.figma.com
 ├── backend/       # API Java/Spring Boot, banco PostgreSQL e scripts de apoio
 ├── frontend/      # Aplicação web Next.js
 ├── docs/          # Documentação do repositório e guias de contribuição
-├── infra/         # Espaco reservado para infraestrutura e deploy
+├── infra/         # Terraform da OCI, Nginx, observabilidade e scripts de operação
 ├── .github/       # GitHub Actions e Dependabot
 ├── .husky/        # Hooks locais do Git
 └── package.json   # Ferramentas compartilhadas do monorepo
@@ -49,31 +49,34 @@ Protótipo das telas no Figma: [Gerência de inventários](https://www.figma.com
 
 ## Arquitetura
 
-A solução é uma aplicação web Next.js que consome uma API REST em Spring Boot, que persiste os dados no PostgreSQL. O login usa o Google Identity Services e a API emite o próprio JWT. O diagrama abaixo é o nível de containers do modelo C4 e é mantido junto da documentação em [C4 — Containers](docs/wiki/C4-Containers.md).
+Aplicação web Next.js que consome uma API REST em Spring Boot, com dados no PostgreSQL. O login usa o Google Identity Services e a API emite o próprio JWT. Em produção, na Oracle Cloud, **todo o acesso web passa pelo Load Balancer com WAF** antes de chegar à aplicação. O diagrama é um resumo de [C4 — Containers](docs/wiki/C4-Containers.md).
 
 ```mermaid
 flowchart LR
-    usuario["Usuário institucional\nNavegador"]
+    usuario["Usuário institucional<br/>Navegador"]
+    lb["Load Balancer + WAF<br/>TLS, proteção e limite por IP"]
 
-    subgraph runtime["Ambiente do Inventarium"]
-        web["Aplicação web\nNext.js 16 / React 19\nporta 3000"]
-        api["API REST\nSpring Boot / Java 21\nporta 8080"]
-        banco[("PostgreSQL 15\nDados persistentes")]
+    subgraph app["VM da aplicação"]
+        nginx["Nginx"]
+        web["Frontend<br/>Next.js 16 / React 19"]
+        api["API REST<br/>Spring Boot / Java 21"]
+        banco[("PostgreSQL 15")]
     end
 
+    obs["VM de observabilidade<br/>Prometheus, Loki, Tempo e Grafana"]
     google["Google Identity Services"]
     smtp["Gmail SMTP"]
-    xlsx["Arquivos CSV de entrada / XLSX de saída"]
+    discord["Discord"]
 
-    usuario -->|"HTTPS / interface web"| web
-    web -->|"login Google"| google
-    web -->|"REST + Bearer JWT"| api
+    usuario -->|"HTTPS"| lb
+    lb --> nginx
+    nginx --> web
+    nginx -->|"REST + Bearer JWT"| api
+    api -->|"JDBC"| banco
     api -->|"valida ID token"| google
-    api -->|"JPA / JDBC"| banco
-    usuario -->|"envia ou baixa"| xlsx
-    web -->|"multipart e download"| api
-    api -->|"lê e gera"| xlsx
-    api -->|"SMTP com XLSX anexo"| smtp
+    api -->|"XLSX anexo"| smtp
+    app -->|"métricas, logs e traces"| obs
+    obs -->|"alertas"| discord
 ```
 
 Os outros níveis do C4 estão em [Contexto](docs/wiki/C4-Contexto.md) e [Componentes](docs/wiki/C4-Componentes.md).
