@@ -48,7 +48,7 @@ type Props = {
 }
 
 export const InventoryFilters = (props: Props) => {
-  const [collapsed, setCollapsed] = useState(true)
+  const [collapsed, setCollapsed] = useState(false)
   const active = [
     ...(props.search.trim()
       ? [

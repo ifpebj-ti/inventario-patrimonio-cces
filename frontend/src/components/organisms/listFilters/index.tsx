@@ -23,7 +23,7 @@ type Props = {
 }
 
 export function ListFilters({ title, ariaLabel, active, children }: Props) {
-  const [collapsed, setCollapsed] = useState(true)
+  const [collapsed, setCollapsed] = useState(false)
   const fieldsId = `${ariaLabel.replace(/\s+/g, '-').toLowerCase()}-fields`
 
   return (
