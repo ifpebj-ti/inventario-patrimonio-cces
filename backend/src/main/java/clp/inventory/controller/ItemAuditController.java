@@ -1,5 +1,6 @@
 package clp.inventory.controller;
 
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.dto.ItemAuditDto;
 import clp.inventory.service.AuthorizationService;
 import clp.inventory.service.ItemAuditService;
@@ -39,18 +40,24 @@ public class ItemAuditController {
   @Operation(
       summary = "Listar registros de auditoria",
       description =
-          "Filtre por item (exige enxergar o inventário dele) ou por setor de destino (exige enxergar o setor). Sem nenhum filtro, só o administrador pode listar. Se informar os dois, vale o filtro por item para a checagem de acesso.")
+          "Filtre por item (exige enxergar o inventário dele) ou por setor de destino (exige enxergar o setor). Sem nenhum filtro, só o administrador pode listar. Informar os dois filtros ao mesmo tempo dá 400: um deles seria ignorado em silêncio, inclusive o de um setor que a pessoa não pode ver.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
         description = "Registros de auditoria.",
         content =
             @Content(array = @ArraySchema(schema = @Schema(implementation = ItemAuditDto.class)))),
+    @ApiResponse(
+        responseCode = "400",
+        description = "Os filtros itemId e targetSectorId foram informados juntos.",
+        content = @Content),
     @ApiResponse(responseCode = "404", description = "Item não encontrado.", content = @Content)
   })
   /**
    * Por item: quem enxerga o inventário dele. Por setor de destino: quem enxerga o setor. Sem
-   * filtro: apenas administrador.
+   * filtro: apenas administrador. Os dois filtros juntos são recusados, em vez de um valer e o
+   * outro ser descartado sem aviso. Quem enxerga o setor lê a auditoria dele, inclusive o cargo de
+   * Consulta, que serve também ao papel de auditor (não há permissão própria para isso).
    */
   @GetMapping
   public ResponseEntity<List<ItemAuditDto>> list(
@@ -61,6 +68,10 @@ public class ItemAuditController {
           Long targetSectorId,
       HttpServletRequest request) {
     long userId = UserIds.parse(request.getAttribute("id_user"));
+    if (itemId != null && targetSectorId != null) {
+      throw new InvalidInputException(
+          "Informe só um filtro: itemId ou targetSectorId, não os dois juntos.");
+    }
     if (itemId != null) {
       itemService.findAccessibleItem(itemId, userId);
     } else if (targetSectorId != null) {
