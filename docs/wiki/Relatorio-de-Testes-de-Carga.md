@@ -106,10 +106,6 @@ Os gráficos abrangem 2 a 3 horas, e o Grafana suaviza as taxas nesse intervalo.
 
 *Infraestrutura: CPU e saída de rede acompanham a carga; a memória não muda.*
 
-![Painel de borda: requisições no Nginx sobem até cerca de 195 por segundo, quase todas com status 200](./assets/carga/2026-12-08/grafana-borda.png)
-
-*Borda: cerca de 195 req/s no Nginx, quase tudo no host da API. A latência do Nginx perto de 2 s **fora** da janela do teste é da verificação externa de saúde da API, que é quase o único tráfego nesses momentos.*
-
 ## 5. Análise
 
 ### Latência
@@ -135,6 +131,10 @@ Os gráficos abrangem 2 a 3 horas, e o Grafana suaviza as taxas nesse intervalo.
 - O que o WAF recusa não chega à VM: no `pico`, a CPU ficou em 8%.
 - No `limite`, o WAF bloqueou um minuto inteiro (19:13), embora o Nginx tivesse recebido cerca de 1.680 requisições no minuto anterior, abaixo do limite de 1.800. **Não encontramos a causa.** Uma hipótese, não confirmada, é a contagem aproximada do WAF.
 - O limite do WAF é por IP e vale para todos os endereços do projeto juntos: um bloqueio atinge, por 60 s, tudo o que aquele IP acessa.
+
+![Painel de borda das 17h às 23h: patamares baixos nos cenários das 18:50 às 19:22, com respostas 429 no limite e no pico, o pico do estresse perto de 195 requisições por segundo às 21:44 e três períodos de alerta ativo](./assets/carga/2026-12-08/grafana-borda.png)
+
+*Borda, com todos os cenários: `baixa` e `media` (18:50 a 19:08), `limite` e `pico` (19:11 a 19:22), com os 429, e `estresse` (21:29 a 21:44). Embaixo, os alertas ativos: `NginxRateLimitAcionado` duas vezes e `NginxPicoDeRequisicoes` uma. A latência do Nginx perto de 2 s **fora** dos testes vem da verificação externa de saúde da API (1,2 a 2 s por chamada), que é quase o único tráfego nesses momentos.*
 
 ### Alertas
 
