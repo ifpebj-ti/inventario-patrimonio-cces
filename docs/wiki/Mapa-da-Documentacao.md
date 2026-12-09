@@ -25,7 +25,8 @@ Este mapa serve para saber rapidamente onde cada artefato está. Ele não substi
 | Modelagem de dados | [Documento de Modelagem de Dados](./Documento-de-Modelagem-de-Dados) | Registra entidades, relacionamentos, chaves e restrições do schema atual. |
 | Modelo de dados | [Documento de Modelagem de Dados](./Documento-de-Modelagem-de-Dados) | Registra o schema implementado e as evoluções pendentes para organizações, setores, perfis, permissões e histórico de validação. |
 | Decisões técnicas | [Architecture Decision Records](./Architecture-Decision-Records) | Guarda decisões arquiteturais que precisam continuar rastreaveis. |
-| Estratégia de testes | [Estratégia de Testes](./Estrategia-de-Testes) | Objetivos, escopo, risco, níveis, segurança, ambientes, critérios de entrada e saída, rastreabilidade com os requisitos, relatórios na pipeline e limitações. Testes de carga: seção reservada. |
+| Estratégia de testes | [Estratégia de Testes](./Estrategia-de-Testes) | Objetivos, escopo, risco, níveis, segurança, ambientes, critérios de entrada e saída, rastreabilidade com os requisitos, relatórios na pipeline e limitações. Testes de carga: cenários, metas e como rodar. |
+| Testes de carga | [Relatório de Testes de Carga](./Relatorio-de-Testes-de-Carga) | Ambiente, cenários, resultados, gargalos, proteção sob pico, melhorias e limitações. |
 | Manual de uso | [Manual de Uso](./Manual-de-Uso) | Passo a passo por perfil (administrador, gestor, operador e consulta), do login à exportação, com telas e erros comuns. |
 
 ## Segurança
