@@ -53,11 +53,10 @@ import {
   ChevronsUpDown,
   CheckCircle2,
   Clock3,
-  Eye,
-  EyeOff,
   FileSpreadsheet,
   Mail,
   Pencil,
+  Search,
   SearchX,
   Trash2,
 } from 'lucide-react'
@@ -84,21 +83,17 @@ const ViewActionEyeButton = ({
   onClick: () => void
   title: string
 }) => {
-  const [isHovered, setIsHovered] = useState(false)
-
   return (
     <UiButton
       variant="ghost"
       size="icon"
       type="button"
       onClick={onClick}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
       className="text-muted-foreground"
       title={title}
       aria-label={title}
     >
-      {isHovered ? <Eye /> : <EyeOff />}
+      <Search />
     </UiButton>
   )
 }
@@ -470,7 +465,7 @@ export const Table = ({
 
               return (
                 <div className="w-24 shrink-0 flex justify-center items-center gap-1 mx-auto whitespace-nowrap">
-                  {/* Botão de Visualizar (Olho), ao lado da lixeira */}
+                  {/* Botão de Visualizar (Lupa), ao lado da lixeira */}
                   {onRowDoubleClick && (
                     <ViewActionEyeButton
                       onClick={() => handleRowDoubleClick(item)}
