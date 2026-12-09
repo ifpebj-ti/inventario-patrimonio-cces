@@ -141,7 +141,15 @@ class InventoryCompletionTest {
   @Test
   void missingInventoryReturnsNotFound() {
     when(inventories.findById(10L)).thenReturn(Optional.empty());
+    grant("ADMIN");
     assertStatus(() -> service.finishInventory(10L, 7L), HttpStatus.NOT_FOUND);
+  }
+
+  @Test
+  void missingInventoryLooksLikeNoAccessToWhoIsNotAdmin() {
+    when(inventories.findById(10L)).thenReturn(Optional.empty());
+    // Sem ser administrador, "não existe" responde como "sem acesso", para o id não revelar nada.
+    assertStatus(() -> service.finishInventory(10L, 7L), HttpStatus.FORBIDDEN);
   }
 
   @Test

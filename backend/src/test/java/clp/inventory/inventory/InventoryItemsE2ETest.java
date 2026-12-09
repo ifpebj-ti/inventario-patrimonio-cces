@@ -748,7 +748,7 @@ class InventoryItemsE2ETest {
   }
 
   @Test
-  void inventarioInexistenteDevolve400NaAtualizacaoE404NaExclusao() {
+  void inventarioInexistenteDevolve404ParaOAdministradorNaAtualizacaoENaExclusao() {
     long admin = adminId();
     var update = new HashMap<String, Object>();
     update.put("name", "X");
@@ -763,8 +763,9 @@ class InventoryItemsE2ETest {
             new HttpEntity<>(update, authHeaders(admin)),
             Map.class);
 
-    // Hoje o PUT de um inventário que não existe responde 400 (o service lança RuntimeException).
-    assertThat(put.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    // Para o administrador, que enxerga tudo, inexistente é 404 (antes o PUT dava 400). Quem não é
+    // administrador recebe 403, igual ao inventário de outro setor (ExistenceOracleE2ETest).
+    assertThat(put.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     assertThat(delete(admin, "/inventory/999999").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
   }
 

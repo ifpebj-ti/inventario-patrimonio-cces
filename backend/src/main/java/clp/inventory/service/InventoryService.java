@@ -64,12 +64,7 @@ public class InventoryService {
   @Transactional
   public Inventory finishInventory(long inventoryId, long userId) {
     Inventory inventory =
-        inventoryRepository
-            .findById(inventoryId)
-            .orElseThrow(
-                () ->
-                    new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Inventário não encontrado."));
+        authorizationService.visibleInventory(inventoryRepository.findById(inventoryId), userId);
     if (!canFinalize(inventory, userId)) {
       throw new ResponseStatusException(
           HttpStatus.FORBIDDEN,
@@ -120,12 +115,7 @@ public class InventoryService {
   @Transactional
   public Inventory reopenInventory(long inventoryId, long userId) {
     Inventory inventory =
-        inventoryRepository
-            .findById(inventoryId)
-            .orElseThrow(
-                () ->
-                    new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Inventário não encontrado."));
+        authorizationService.visibleInventory(inventoryRepository.findById(inventoryId), userId);
     if (!canFinalize(inventory, userId)) {
       throw new ResponseStatusException(
           HttpStatus.FORBIDDEN,
@@ -173,15 +163,7 @@ public class InventoryService {
 
   @Transactional(readOnly = true)
   public Inventory getAccessibleInventory(long inventoryId, long userId) {
-    Inventory inventory =
-        inventoryRepository
-            .findById(inventoryId)
-            .orElseThrow(
-                () ->
-                    new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Inventário não encontrado."));
-    authorizationService.requireViewInventory(userId, inventory);
-    return inventory;
+    return authorizationService.visibleInventory(inventoryRepository.findById(inventoryId), userId);
   }
 
   @Transactional
@@ -231,12 +213,7 @@ public class InventoryService {
   @Transactional
   public void deleteInventory(long inventoryId, long userId) {
     Inventory inventory =
-        inventoryRepository
-            .findById(inventoryId)
-            .orElseThrow(
-                () ->
-                    new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Inventário não encontrado."));
+        authorizationService.visibleInventory(inventoryRepository.findById(inventoryId), userId);
     authorizationService.requireManageInventory(userId, inventory);
     if (itemRepository.anyHasHistory(inventoryId)) {
       throw new ResponseStatusException(
@@ -257,9 +234,7 @@ public class InventoryService {
   public Inventory updateInventory(long inventoryId, InventoryDto inventoryDto, long userId) {
     validateInventoryDto(inventoryDto);
     Inventory inventory =
-        inventoryRepository
-            .findById(inventoryId)
-            .orElseThrow(() -> new InvalidInputException("Inventário não encontrado."));
+        authorizationService.visibleInventory(inventoryRepository.findById(inventoryId), userId);
     if (!canFinalize(inventory, userId)) {
       throw new ResponseStatusException(
           HttpStatus.FORBIDDEN, "Sem permissão para editar este inventário.");
@@ -316,9 +291,7 @@ public class InventoryService {
   /** Leitura de um inventário (e dos seus itens): admin ou alocado ao setor. */
   @Transactional(readOnly = true)
   public Inventory requireInventoryView(long inventoryId, long userId) {
-    Inventory inventory = findInventoryOrNotFound(inventoryId);
-    authorizationService.requireViewInventory(userId, inventory);
-    return inventory;
+    return visibleInventory(inventoryId, userId);
   }
 
   /**
@@ -327,7 +300,7 @@ public class InventoryService {
    */
   @Transactional(readOnly = true)
   public Inventory requireItemStructureChange(long inventoryId, long userId) {
-    Inventory inventory = findInventoryOrNotFound(inventoryId);
+    Inventory inventory = visibleInventory(inventoryId, userId);
     authorizationService.requireManageInventory(userId, inventory);
     if (inventory.status() == Inventory.Status.CONCLUIDO) {
       throw new ResponseStatusException(
@@ -349,7 +322,7 @@ public class InventoryService {
    */
   @Transactional(readOnly = true)
   public void requireImportAllowed(long inventoryId, long userId) {
-    checkImportAllowed(findInventoryOrNotFound(inventoryId), userId);
+    checkImportAllowed(visibleInventory(inventoryId, userId), userId);
   }
 
   private void checkImportAllowed(Inventory inventory, long userId) {
@@ -382,6 +355,13 @@ public class InventoryService {
     return new HashSet<>(itemRepository.findCodesByInventoryId(inventory.id()));
   }
 
+  /**
+   * Inventário pedido por id, só para quem pode vê-lo (inexistente e sem acesso respondem igual).
+   */
+  private Inventory visibleInventory(long inventoryId, long userId) {
+    return authorizationService.visibleInventory(inventoryRepository.findById(inventoryId), userId);
+  }
+
   private Inventory findInventoryOrNotFound(long inventoryId) {
     return inventoryRepository
         .findById(inventoryId)
@@ -402,12 +382,8 @@ public class InventoryService {
   @Transactional
   public ImportResult importItems(long inventoryId, List<Item> items, long userId) {
     Inventory inventory =
-        inventoryRepository
-            .findByIdForUpdate(inventoryId)
-            .orElseThrow(
-                () ->
-                    new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Inventário não encontrado."));
+        authorizationService.visibleInventory(
+            inventoryRepository.findByIdForUpdate(inventoryId), userId);
     checkImportAllowed(inventory, userId);
 
     long roomsBefore = countRoomsOf(inventory);
