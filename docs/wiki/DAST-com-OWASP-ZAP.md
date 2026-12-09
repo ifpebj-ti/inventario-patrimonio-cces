@@ -60,7 +60,7 @@ docker run --rm -v "${PWD}/zap-out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable z
 
 ## Efeitos colaterais e cuidados
 
-- O scan passa pelo WAF da OCI (hoje em detecção) e pelo rate limit do Nginx (20 req/s na API). O spider é limitado a 3 minutos. Quando o WAF passar a bloquear, as regras de scanner por User-Agent (913xxx) podem barrar o ZAP; será preciso uma exceção para o UA `InventariumZAP-Baseline`.
+- O scan passa pelo WAF da OCI, **em modo bloqueio** ([ADR 0014](https://github.com/ifpebj-ti/inventario-patrimonio-cces/blob/main/docs/architecture/adr/0014-waf-em-modo-bloqueio.md)), e pelo rate limit do Nginx (20 req/s na API). O spider é limitado a 3 minutos. O User-Agent `InventariumZAP-Baseline` não é barrado pelas regras de scanner (conferido em 08/12/2026). Se o scan passar a receber 403 ou 429, confira os logs do WAF antes de culpar a aplicação.
 - O scan de produção não faz login: só vê o que é público.
 - A imagem do ZAP é fixada por digest (`ghcr.io/zaproxy/zaproxy:stable@sha256:...`). Para atualizar, resolva o novo digest da tag `stable`, troque nos dois workflows e confira os relatórios.
 
@@ -77,4 +77,4 @@ Remova o job `zap-baseline-production` do `release.yml` e/ou desabilite o workfl
 - A conversão para SARIF é própria (o baseline não gera SARIF) e mostra só as cinco primeiras instâncias de cada alerta.
 - O baseline não autentica; o scan autenticado só existe no stack efêmero.
 - O front não é varrido ativamente.
-- Os workflows novos ainda não foram executados no GitHub: a primeira execução (`workflow_dispatch` do `dast.yml`) deve ser acompanhada, em especial a injeção do header `Authorization` e a opção de User-Agent.
+- Em produção o WAF pode esconder do scan um problema que a aplicação teria sem ele; por isso o scan ativo roda sem WAF, no stack efêmero.

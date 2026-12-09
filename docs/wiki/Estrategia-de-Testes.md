@@ -163,6 +163,17 @@ Cada execução deixa evidência, do mesmo modo que os scans de segurança:
 
 O `Test report` roda logo após o merge em `main`, sem bloquear o deploy. Mais detalhes em [Esteira de CI/CD](./Esteira-de-CI-CD).
 
+### Como ler os resultados
+
+| Resultado | Como interpretar | O que fazer |
+| --- | --- | --- |
+| Check vermelho no PR | Algum teste, lint ou scan obrigatório falhou | Abrir o job, ler a primeira falha e reproduzir localmente |
+| Resumo do job | `falhas` deve ser 0; `ignorados` precisam ter motivo | Não ignorar teste para o check passar |
+| Cobertura (JaCoCo) | Percentual de linhas e ramos executados. Alta cobertura não prova que o comportamento está certo | Olhar as linhas não cobertas nas regras de autorização e importação |
+| Relatório do Playwright | Cada falha traz captura e rastro da tela | Abrir o HTML do artefato `test-report` |
+| SARIF no Code Scanning | Alerta com severidade; `HIGH` e `CRITICAL` bloqueiam | Corrigir ou registrar o motivo da dispensa |
+| k6 | `p95` é o tempo em que 95% das respostas ficaram abaixo; `falhas` e `5xx` indicam erro; `429` é o limitador funcionando | Comparar com as metas da seção 12 e com o [relatório](./Relatorio-de-Testes-de-Carga) |
+
 ## 11. Cobertura
 
 | Item | Valor |
@@ -228,7 +239,7 @@ Quem altera comportamento escreve ou atualiza o teste no mesmo PR; PR sem teste 
 
 | Lacuna | Situação |
 | --- | --- |
-| Integração frontend + backend | Os E2E do frontend usam API simulada: erro de contrato entre as duas pontas não é detectado. Exemplo real: a API devolve o preço do item como texto formatado (`R$ 3.500,00`) e a página do item o trata como número, mostrando `R$ NaN`; os mocks usavam número, e os testes passavam |
+| Integração frontend + backend | Os E2E do frontend usam API simulada: erro de contrato entre as duas pontas pode passar. Exemplo real, já corrigido (#397): a API devolve o preço como texto formatado (`R$ 3.500,00`) e a tela o tratava como número; os mocks usavam número, e os testes passavam |
 | Cobertura do frontend | Sem medição nem meta numérica |
 | Câmera e Login com Google | Só verificados manualmente em produção |
 | Exportação e fórmulas | A planilha é XLSX com células de texto (Apache POI), então valores começando por `=` não viram fórmula; não há teste que prove isso |

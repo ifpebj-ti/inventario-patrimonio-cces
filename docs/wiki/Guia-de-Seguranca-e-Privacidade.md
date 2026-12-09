@@ -1,12 +1,13 @@
 # Guia de Segurança e Privacidade
 
-Este guia explica **como o Inventarium protege o sistema e os dados**, **o que cada pessoa deve fazer para ajudar** e **como os dados pessoais são tratados**. Ele descreve o que existe hoje (v8.6.4, dezembro de 2026), inclusive as limitações. Para detalhes técnicos, veja o [Guia de Boas Práticas de Desenvolvimento Seguro](./Guia-de-Boas-Praticas-de-Desenvolvimento-Seguro) e a [Modelagem de Ameaças](./Modelagem-de-Ameacas).
+Este guia explica **como o Inventarium protege o sistema e os dados**, **o que cada pessoa deve fazer para ajudar** e **como os dados pessoais são tratados**. Ele descreve o que existe hoje (v8.8, dezembro de 2026), inclusive as limitações. Para detalhes técnicos, veja o [Guia de Boas Práticas de Desenvolvimento Seguro](./Guia-de-Boas-Praticas-de-Desenvolvimento-Seguro) e a [Modelagem de Ameaças](./Modelagem-de-Ameacas).
 
 > **Situação deste documento.** Os itens marcados como **proposta** (base legal e prazos de retenção) foram redigidos pela equipe técnica e **precisam ser validados pela instituição** (Controladoria e encarregado de dados do IFPE) antes de serem tratados como política oficial.
 
 ## Sumário
 
 1. [Quem é responsável](#1-quem-é-responsável)
+- [Ameaças em resumo](#ameaças-em-resumo)
 2. [Controles de segurança ativos](#2-controles-de-segurança-ativos)
 3. [Boas práticas para quem usa o sistema](#3-boas-práticas-para-quem-usa-o-sistema)
 4. [Boas práticas para administradores e gestores](#4-boas-práticas-para-administradores-e-gestores)
@@ -35,6 +36,25 @@ Este guia explica **como o Inventarium protege o sistema e os dados**, **o que c
 | Pedidos e dúvidas sobre dados pessoais (LGPD), reclamações e incidentes que envolvam dados | E-mail **controladoria@reitoria.ifpe.edu.br**, ou a plataforma **Fala.BR** com o assunto **"Dados Pessoais – LGPD"**. Canais divulgados na [página de LGPD do IFPE](https://portal.ifpe.edu.br/acesso-a-informacao/protecao-de-dados-lgpd/) |
 | Vulnerabilidades de segurança | Relato privado no GitHub (aba *Security > Report a vulnerability*), conforme o [SECURITY.md](https://github.com/ifpebj-ti/inventario-patrimonio-cces/blob/main/SECURITY.md) |
 | Dúvidas gerais sobre o projeto | Issues do repositório. **Não** coloque dados pessoais nem detalhes de falhas de segurança em issues, porque o repositório é público |
+
+---
+
+## Ameaças em resumo
+
+**O que precisa ser protegido:** os dados dos bens (inclusive responsável e valor), os dados pessoais dos usuários, as sessões, a trilha de auditoria, os segredos de produção e a disponibilidade do sistema.
+
+| Ameaça | Impacto | Mitigação |
+| --- | --- | --- |
+| Ver ou alterar dados de outro setor (BOLA/IDOR) | Vazamento e adulteração do patrimônio | Autorização no servidor em toda operação, com testes negativos |
+| Roubo de sessão | Ações em nome de outra pessoa | HTTPS, CSP, sessão de 8 horas e logout que revoga o token |
+| Força bruta no login por senha | Acesso de administrador | Bloqueio por usuário e limite por IP; contas de teste desligadas |
+| Ataques web (SQL injection, XSS etc.) | Vazamento ou indisponibilidade | WAF em bloqueio, validação de entrada, consultas parametrizadas e varreduras |
+| Excesso de requisições | Sistema fora do ar | Limite no WAF e no Nginx, alertas no Discord ([relatório de carga](./Relatorio-de-Testes-de-Carga)) |
+| Planilha maliciosa ou enviada a quem não deve | Execução de fórmula ou vazamento | Validação do CSV, células de texto, destinatários só institucionais e limite de envios |
+| Segredo ou dependência vulnerável | Comprometimento do ambiente | Secretlint, Trivy, Dependabot, CodeQL e Semgrep |
+| Perda de dados | Inventários irrecuperáveis | Backup diário e restauração documentada |
+
+A análise completa está na [Modelagem de Ameaças](./Modelagem-de-Ameacas), e as diretrizes de código no [Guia de Boas Práticas de Desenvolvimento Seguro](./Guia-de-Boas-Praticas-de-Desenvolvimento-Seguro).
 
 ---
 
@@ -93,7 +113,7 @@ Este guia explica **como o Inventarium protege o sistema e os dados**, **o que c
 
 - Entre sempre pelo endereço oficial: <https://inventariumifpe.me>. Confira o cadeado no navegador.
 - **Saia ao terminar**, principalmente em computador compartilhado ou de laboratório.
-- O sistema **nunca** pede a senha da sua conta Google. Desconfie de qualquer tela ou mensagem que peça.
+- O sistema **nunca** pede nem guarda a senha da sua conta Google: quem a digita é você, na janela do próprio Google. Esqueceu ou desconfia que vazou? Recupere ou troque a senha **na conta Google** e ative a verificação em duas etapas. Desconfie de qualquer tela ou mensagem que peça essa senha.
 - Use a sua própria conta. Cada conferência fica registrada com o nome de quem a fez.
 - Trate a planilha exportada como documento interno: ela traz responsável e valor dos bens. Não a envie por aplicativos pessoais, não a deixe em pastas compartilhadas abertas e apague as cópias que não precisa mais.
 - Mantenha o navegador e o sistema operacional atualizados e proteja o celular com bloqueio de tela, porque a sessão fica aberta por até 8 horas.
@@ -132,6 +152,22 @@ O Inventarium trata poucos dados pessoais, concentrados nas pessoas que operam o
 | Tokens revogados (identificador do token) | Usuários | Tabela de tokens revogados | Encerrar sessões no logout |
 
 **Não são coletados:** CPF, telefone, endereço, localização, fotos, dados bancários ou dados pessoais sensíveis (como saúde, religião ou biometria). O sistema não usa cookies de publicidade nem de rastreamento: o único cookie que ele grava é o da sessão (a janela de login do Google pode gravar os cookies do próprio Google).
+
+### Quem pode acessar cada tipo de dado
+
+| Dado | Quem acessa pelo sistema | Observação |
+| --- | --- | --- |
+| Nome e e-mail dos usuários | A própria pessoa, administradores e gestores de setor | O gestor precisa da lista para alocar pessoas |
+| Cargo e setor | A própria pessoa, administradores e gestores | |
+| Identificador do Google, hash de senha e tokens revogados | Ninguém | Só a equipe técnica, no banco |
+| Responsável, valor e observações dos itens | Quem tem leitura no setor (Consulta, Operador, Gestor) e administradores | |
+| Planilha exportada ou enviada | Administradores e gestor do setor | Operador e Consulta não exportam |
+| Auditoria de itens | Quem tem leitura no setor e administradores | Traz o identificador de quem agiu |
+| Auditoria de inventários e administrativa (inclui e-mail do destinatário) | Ninguém pela interface | Só a equipe técnica, no banco |
+| Logs de acesso (endereço IP) e métricas | Equipe de operação, no Grafana com login | |
+| Backups | Equipe de operação | Bucket privado |
+
+Para testes, use dados fictícios: as contas de teste trabalham em um setor próprio, com itens inventados.
 
 **Minimização.** Os dados são os necessários para entrar, autorizar e rastrear. As permissões limitam quem vê o campo "responsável" e a planilha exportada.
 
@@ -269,3 +305,4 @@ Situação em 08/12/2026 (issue #365). Cada alerta é corrigido ou tem o motivo 
 | Versão | Data | Descrição |
 | --- | --- | --- |
 | 1.0 | 2026-12-06 | Criação do guia, com o estado da v8.6.4. Base legal e prazos de retenção em forma de proposta. |
+| 1.1 | 2026-12-08 | Resumo das ameaças, quem acessa cada dado e orientação sobre a senha da conta Google. |
