@@ -46,6 +46,15 @@ const ROUTE_LABELS: Record<string, string> = {
   editar: 'Editar',
 }
 
+// Rotas de lista que têm título próprio (h1) com o mesmo nome do breadcrumb.
+const ROOT_LIST_ROUTES = [
+  'inventory',
+  'inventarios',
+  'sectors',
+  'users',
+  'roles',
+]
+
 function formatSegmentLabel(segment: string): string {
   const normalized = segment.toLowerCase()
   if (ROUTE_LABELS[normalized]) {
@@ -180,6 +189,13 @@ export function Breadcrumb({
     }
   }
 
+  // Telas de lista de nível raiz já mostram o nome no título da página: o breadcrumb
+  // exibe só o caminho acima delas, para o mesmo texto não aparecer duas vezes.
+  const rootSegments = cleanPath.split('/').filter(Boolean)
+  if (rootSegments.length === 1 && ROOT_LIST_ROUTES.includes(rootSegments[0])) {
+    items.pop()
+  }
+
   return (
     <div
       className={`flex items-center gap-2 sm:gap-3 min-w-0 flex-1 ${className}`}
@@ -201,7 +217,7 @@ export function Breadcrumb({
       )}
 
       {/* Trilha de navegação semântica */}
-      <UiBreadcrumb className="min-w-0 flex-1">
+      <UiBreadcrumb className="min-w-0 flex-1" hidden={items.length === 0}>
         <UiBreadcrumbList className="text-xs sm:text-sm font-medium">
           {items.map((item, index) => (
             <Fragment key={`${item.href}-${item.label}-${index}`}>
