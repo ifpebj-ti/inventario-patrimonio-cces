@@ -6,6 +6,11 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 ## [Unreleased]
 
+### Added
+
+- Testes (backend): a cobertura de ramos do JaCoCo sobe de 82,9% para 92,2% (linhas, 96,4%), com 52 testes novos para o parser de CSV, o login com Google, o filtro de sessão, o `JWTProvider`, os limitadores, os DTOs e a validação de cargos e setores. Nenhum código de produção foi alterado.
+- Testes (frontend): `npm run test:coverage` mede os testes unitários (100% das linhas e 98,1% dos ramos dos 7 módulos de regra pura que eles importam) e grava `coverage/lcov.info`. Telas e componentes, exercitados só pelo Playwright, seguem sem medição.
+
 ### Documentation
 
 - Relatório dos testes de carga em produção (gráficos e alertas), requisito de desempenho RNF-11 e diagramas C4 com o Load Balancer e o WAF.
