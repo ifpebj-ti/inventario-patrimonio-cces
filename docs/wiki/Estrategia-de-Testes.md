@@ -38,11 +38,11 @@ Testamos mais onde o erro custa mais. A tabela mostra o risco, o que o protege e
 
 | Nível | Onde fica | Ferramenta | Testes (v8.6.4) | O que valida |
 | --- | --- | --- | --- | --- |
-| Unitário do backend | `backend/src/test/java` (`*Test`) | JUnit 5, Mockito | incluído nos 495 | Regras isoladas: dinheiro, limitador de login, PDF e QR Code, e-mail, política de envio da planilha, conclusão de inventário |
-| Integração e E2E do backend | `backend/src/test/java` (`*E2ETest`, 27 classes) | Spring Boot Test, `TestRestTemplate`, Testcontainers | 495 no total do backend | A aplicação inteira por HTTP: autenticação, permissões, setores, salas, inventários, itens, importação, exportação |
+| Unitário do backend | `backend/src/test/java` (`*Test`) | JUnit 5, Mockito | incluído nos 641 | Regras isoladas: dinheiro, limitador de login, PDF e QR Code, e-mail, política de envio da planilha, conclusão de inventário |
+| Integração e E2E do backend | `backend/src/test/java` (`*E2ETest`, 33 classes) | Spring Boot Test, `TestRestTemplate`, Testcontainers | 641 no total do backend | A aplicação inteira por HTTP: autenticação, permissões, setores, salas, inventários, itens, importação, exportação |
 | Concorrência | `service/ImportConcurrencyTest`, `UniqueNamesConcurrencyTest` | JUnit 5, Testcontainers | incluído | Requisições simultâneas não duplicam nomes nem importam duas vezes |
 | Migrations | `backend/src/test/java/clp/inventory/migration` | Spring Boot Test, Testcontainers | incluído (5 classes) | Cada migration transforma os dados existentes como esperado |
-| Unitário do frontend | `frontend/tests/unit` (4 arquivos) | `node --test` | 19 | Schemas Zod, versão do app, limpeza do código lido pelo leitor e opções do cookie de sessão |
+| Unitário do frontend | `frontend/tests/unit` (5 arquivos) | `node --test` | 26 | Schemas Zod, versão do app, limpeza do código lido pelo leitor e opções do cookie de sessão |
 | E2E do frontend | `frontend/tests/e2e` (9 especificações) | Playwright | 206 | Fluxos de tela com a API simulada: acesso por perfil, administração, conclusão, filtros, não localizado, salas, sessão, planilha e responsividade |
 | Scripts e configuração | `.github/scripts` (13 arquivos) | `node --test` | 123 | Workflows, Nginx, Compose de produção, Terraform do edge, deploy, template de PR, conversão do ZAP |
 | Validação de configuração | `infra/scripts/test-nginx-config.sh` | `nginx -t` em container | 1 verificação | O Nginx versionado sobe e a configuração é válida |
@@ -180,10 +180,13 @@ O `Test report` roda logo após o merge em `main`, sem bloquear o deploy. Mais d
 | --- | --- |
 | Métrica do gate | Cobertura de **linhas** do backend (JaCoCo) |
 | Gate configurado | 80% de linhas (`jacocoTestCoverageVerification`) |
-| Medido em v8.6.4 | **94,1%** das linhas e 82,9% dos ramos |
+| Backend, medido em 10/12/2026 | **96,4%** das linhas e **92,2%** dos ramos (641 testes no total) |
 | Meta da Unidade 1 | Pelo menos 70% |
-| Meta da Unidade 2 | Acima de 90% (hoje o backend atende; o gate ainda é de 80%) |
-| Frontend | **Não medido** |
+| Meta da Unidade 2 | Acima de 90% (o backend atende em linhas e em ramos; o gate ainda é de 80% de linhas) |
+| Frontend, testes unitários | **100%** das linhas e **98,1%** dos ramos, mas só dos 7 módulos de regra pura que eles importam (dinheiro, validações, cookie de sessão, leitura de código, versão do app) |
+| Frontend, telas e componentes | **Não medido**: os outros 109 dos 116 arquivos de `frontend/src` só são exercitados pelo Playwright, e a medição do navegador não está configurada |
+
+O número do frontend **não é a cobertura do frontend inteiro**: é a cobertura dos módulos que os testes unitários alcançam. Para vê-lo: `npm run test:coverage` em `frontend/` (Node 22 ou superior); gera a tabela no terminal e `frontend/coverage/lcov.info`.
 
 Para ver por pacote e por classe: `backend/build/reports/jacoco/test/html/index.html` depois de `gradlew test`.
 
@@ -240,7 +243,7 @@ Quem altera comportamento escreve ou atualiza o teste no mesmo PR; PR sem teste 
 | Lacuna | Situação |
 | --- | --- |
 | Integração frontend + backend | Os E2E do frontend usam API simulada: erro de contrato entre as duas pontas pode passar. Exemplo real, já corrigido (#397): a API devolve o preço como texto formatado (`R$ 3.500,00`) e a tela o tratava como número; os mocks usavam número, e os testes passavam |
-| Cobertura do frontend | Sem medição nem meta numérica |
+| Cobertura do frontend | Medida só nos testes unitários (7 módulos de regra pura, 100% das linhas e 98,1% dos ramos). Telas e componentes, exercitados apenas pelo Playwright, não têm medição nem meta numérica |
 | Câmera e Login com Google | Só verificados manualmente em produção |
 | Exportação e fórmulas | A planilha é XLSX com células de texto (Apache POI), então valores começando por `=` não viram fórmula; não há teste que prove isso |
 | Testes de carga | Um gerador, um usuário e só operações sem gravação; o ponto de ruptura não foi atingido ([relatório](./Relatorio-de-Testes-de-Carga)) |
