@@ -8,6 +8,10 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 ### Added
 
+- CI: workflow manual `Backfill container images`, que reconstrói no GHCR a imagem de uma tag publicada sem ela (as 12 tags listadas na Esteira de CI/CD). Não publica `latest`, não sobrescreve tag existente e passa pelos scans do Trivy.
+
+### Added
+
 - Testes (backend): a cobertura de ramos do JaCoCo sobe de 82,9% para 92,2% (linhas, 96,4%), com 52 testes novos para o parser de CSV, o login com Google, o filtro de sessão, o `JWTProvider`, os limitadores, os DTOs e a validação de cargos e setores. Nenhum código de produção foi alterado.
 - Testes (frontend): `npm run test:coverage` mede os testes unitários (100% das linhas e 98,1% dos ramos dos 7 módulos de regra pura que eles importam) e grava `coverage/lcov.info`. Telas e componentes, exercitados só pelo Playwright, seguem sem medição.
 
