@@ -98,7 +98,7 @@ tasks.named('jacocoTestReport') {
     }
 }
 
-// Gate de cobertura: o build falha se a cobertura de linhas ficar abaixo do mínimo.
+// Gate de cobertura: o build falha se a cobertura de linhas ou de ramos ficar abaixo de 90%.
 tasks.named('jacocoTestCoverageVerification') {
     dependsOn 'test'
     violationRules {
@@ -106,7 +106,12 @@ tasks.named('jacocoTestCoverageVerification') {
             limit {
                 counter = 'LINE'
                 value = 'COVEREDRATIO'
-                minimum = 0.80
+                minimum = 0.90
+            }
+            limit {
+                counter = 'BRANCH'
+                value = 'COVEREDRATIO'
+                minimum = 0.90
             }
         }
     }

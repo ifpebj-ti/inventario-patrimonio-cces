@@ -193,7 +193,7 @@ jobs:
         run: |
           echo "::warning::O Spotless encontrou problemas de formatação. O check é informativo temporariamente e não bloqueia este pull request."
 
-      # Gate de cobertura: falha se a cobertura de linhas ficar abaixo de 80% (backend/build.gradle).
+      # Gate de cobertura: falha se linhas ou ramos ficarem abaixo de 90% (backend/build.gradle).
       - name: Run backend tests and coverage gate
         run: ./gradlew test jacocoTestCoverageVerification --no-daemon --console=plain
 
