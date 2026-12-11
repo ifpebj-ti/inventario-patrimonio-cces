@@ -56,6 +56,10 @@ public class ItemController {
             @Content(
                 mediaType = "application/pdf",
                 schema = @Schema(type = "string", format = "binary"))),
+    @ApiResponse(
+        responseCode = "400",
+        description = "Lista de ids ausente, vazia ou malformada.",
+        content = @Content),
     @ApiResponse(responseCode = "500", description = "Falha ao gerar o PDF.", content = @Content)
   })
   @PostMapping("/pdf")
@@ -64,6 +68,9 @@ public class ItemController {
           @RequestBody
           List<Long> ids,
       HttpServletRequest request) {
+    if (ids.isEmpty()) {
+      throw new InvalidInputException("Informe ao menos um item.");
+    }
     itemService.requireItemsView(ids, actingUserId(request));
     byte[] pdf = itemPdfService.generateItemPdf(ids);
 

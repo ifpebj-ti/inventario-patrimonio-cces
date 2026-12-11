@@ -49,11 +49,17 @@ public class AuthenticationService {
   public AuthResponseDTO authenticateWithPassword(LoginDto loginDto)
       throws AuthenticationException {
     String identifier = loginDto.username().trim().toLowerCase(Locale.ROOT);
+    // Caractere de controle (como o nulo) não existe em nenhum identificador real e o PostgreSQL o
+    // recusa na consulta: sem este atalho a requisição viraria 500. Segue o mesmo caminho de
+    // "usuário
+    // inexistente", inclusive a conferência contra o hash descartável.
     User user =
-        userRepository
-            .findByEmail(identifier)
-            .filter(u -> u.isSystemUser() && u.getPasswordHash() != null)
-            .orElse(null);
+        hasControlCharacter(identifier)
+            ? null
+            : userRepository
+                .findByEmail(identifier)
+                .filter(u -> u.isSystemUser() && u.getPasswordHash() != null)
+                .orElse(null);
 
     String hash = user != null ? user.getPasswordHash() : decoyPasswordHash;
     boolean matches = passwordEncoder.matches(loginDto.password(), hash);
@@ -62,6 +68,10 @@ public class AuthenticationService {
     }
 
     return new AuthResponseDTO(issueToken(user), authenticatedUserService.getById(user.getId()));
+  }
+
+  private static boolean hasControlCharacter(String value) {
+    return value.chars().anyMatch(Character::isISOControl);
   }
 
   public AuthResponseDTO authenticateWithGoogle(GoogleAuthDto googleAuthDto)
