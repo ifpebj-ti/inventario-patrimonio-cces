@@ -235,6 +235,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      security-events: read
     steps:
       # Sem checkout: este job so recebe dados (artefato) e fala com a API; nenhum codigo do repositorio roda aqui.
       - name: Download test report
@@ -279,6 +280,18 @@ jobs:
           coverage coverage-backend-branches.json "cobertura backend (ramos)"
           coverage coverage-frontend.json "cobertura frontend (linhas)"
           coverage coverage-frontend-branches.json "cobertura frontend (ramos)"
+
+          # Vulnerabilidades: alertas altos e criticos abertos no code scanning. O GITHUB_TOKEN nao le
+          # os alertas do Dependabot, por isso o rotulo diz de onde vem o numero.
+          if alerts="$(gh api --paginate "repos/${GH_REPO}/code-scanning/alerts?state=open&per_page=100" --jq '.[] | select(.rule.security_severity_level == "high" or .rule.security_severity_level == "critical") | .number')"; then
+            count="$(printf '%s' "${alerts}" | grep -c . || true)"
+            color="brightgreen"
+            if [ "${count}" != "0" ]; then color="red"; fi
+            jq -n --arg m "${count}" --arg c "${color}" '{schemaVersion: 1, label: "code scanning: altas e críticas", message: $m, color: $c}' > security-alerts.json
+            put security-alerts.json security-alerts.json
+          else
+            echo "::warning::Nao foi possivel ler os alertas do code scanning; o selo mantem o valor anterior."
+          fi
 
           # Deploy: so quando o deploy realmente foi tentado.
           if [ "${DEPLOY_RESULT}" = "success" ] && [ "${DEPLOYED}" = "true" ]; then
