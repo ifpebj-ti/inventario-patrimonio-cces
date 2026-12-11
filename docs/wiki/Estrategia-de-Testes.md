@@ -98,6 +98,7 @@ cd backend
 # Frontend
 cd ..\frontend
 npm run test:unit
+npm run test:coverage:all          # unitários + telas, com cobertura e o gate do piso
 npx playwright install chromium    # só na primeira vez
 npm run test:e2e                   # no Windows usa o Microsoft Edge instalado
 
@@ -158,7 +159,7 @@ Cada execução deixa evidência, do mesmo modo que os scans de segurança:
 | Resumo do job (aba *Summary* da execução) | Tabela de testes, falhas, ignorados, tempo e cobertura | Vida da execução |
 | Artefato `test-report` do workflow `Test report` | Resumo e relatórios JUnit, JaCoCo e HTML do Playwright | 90 dias |
 | Anexo da GitHub Release (`test-report-vX.Y.Z.zip` e `.md`) | O mesmo pacote, junto da versão publicada | Permanente |
-| `coverage-backend.json` na release | Valor do selo de cobertura do README | Permanente |
+| `coverage-*.json` na release | Valores dos selos de cobertura do README (backend e frontend, linhas e ramos) | Permanente |
 | Code Scanning (aba *Security*) | SARIF de Semgrep, Trivy, CodeQL e ZAP | Enquanto o alerta existir |
 
 O `Test report` roda logo após o merge em `main`, sem bloquear o deploy. Mais detalhes em [Esteira de CI/CD](./Esteira-de-CI-CD).
@@ -184,10 +185,10 @@ O `Test report` roda logo após o merge em `main`, sem bloquear o deploy. Mais d
 | Meta da Unidade 1 | Pelo menos 70% |
 | Meta da Unidade 2 | Acima de 90% (o backend atende em linhas e em ramos, e o gate impede que caia abaixo disso) |
 | Selos no README | Linhas e ramos do backend, atualizados a cada release |
-| Frontend, testes unitários | **100%** das linhas e **98,1%** dos ramos, mas só dos 7 módulos de regra pura que eles importam (dinheiro, validações, cookie de sessão, leitura de código, versão do app) |
-| Frontend, telas e componentes | **Não medido**: os outros 109 dos 116 arquivos de `frontend/src` só são exercitados pelo Playwright, e a medição do navegador não está configurada |
+| Frontend (todo o `frontend/src`, 116 arquivos), medido em 11/12/2026 | **84,9%** das linhas e **74,6%** dos ramos (unitários e telas juntos) |
+| Gate do frontend | Piso de 84% de linhas e 74% de ramos (`frontend/tests/coverage/thresholds.json`), que sobe com os testes novos até 90% |
 
-O número do frontend **não é a cobertura do frontend inteiro**: é a cobertura dos módulos que os testes unitários alcançam. Para vê-lo: `npm run test:coverage` em `frontend/` (Node 22 ou superior); gera a tabela no terminal e `frontend/coverage/lcov.info`.
+O frontend é medido no navegador (cobertura V8 do Chromium durante o Playwright) somado aos testes unitários, com `monocart-coverage-reports`. Todo arquivo de `src` entra na conta, inclusive o que nenhum teste carrega. Para ver: `npm run test:coverage:all` em `frontend/` (Node 22 ou superior) e abrir `frontend/coverage/all/index.html`. As lacunas e o caminho até os 90% estão em [cobertura do frontend](https://github.com/ifpebj-ti/inventario-patrimonio-cces/blob/main/docs/frontend-cobertura.md).
 
 Para ver por pacote e por classe: `backend/build/reports/jacoco/test/html/index.html` depois de `gradlew test`.
 
@@ -244,7 +245,7 @@ Quem altera comportamento escreve ou atualiza o teste no mesmo PR; PR sem teste 
 | Lacuna | Situação |
 | --- | --- |
 | Integração frontend + backend | Os E2E do frontend usam API simulada: erro de contrato entre as duas pontas pode passar. Exemplo real, já corrigido (#397): a API devolve o preço como texto formatado (`R$ 3.500,00`) e a tela o tratava como número; os mocks usavam número, e os testes passavam |
-| Cobertura do frontend | Medida só nos testes unitários (7 módulos de regra pura, 100% das linhas e 98,1% dos ramos). Telas e componentes, exercitados apenas pelo Playwright, não têm medição nem meta numérica |
+| Cobertura do frontend | Abaixo da meta de 90% (84,9% das linhas, 74,6% dos ramos). Código que só roda no servidor do Next (como `app/layout.tsx`) aparece com 0%, porque a medição é feita no navegador |
 | Câmera e Login com Google | Só verificados manualmente em produção |
 | Exportação e fórmulas | A planilha é XLSX com células de texto (Apache POI), então valores começando por `=` não viram fórmula; não há teste que prove isso |
 | Testes de carga | Um gerador, um usuário e só operações sem gravação; o ponto de ruptura não foi atingido ([relatório](./Relatorio-de-Testes-de-Carga)) |
@@ -260,3 +261,4 @@ Quem altera comportamento escreve ou atualiza o teste no mesmo PR; PR sem teste 
 | 2.0 | 2026-12-06 | Reescrita: objetivos, escopo, risco, segurança, ambientes, critérios, rastreabilidade, relatórios na pipeline, defeitos e limitações; números da v8.6.4. |
 | 2.1 | 2026-12-08 | Execução dos testes de carga em produção e link para o relatório. |
 | 2.2 | 2026-12-11 | Gate do backend em 90% de linhas e de ramos; selo de cobertura de ramos. |
+| 2.3 | 2026-12-11 | Cobertura do frontend inteiro (unitários e telas), com gate em catraca e selos. |
