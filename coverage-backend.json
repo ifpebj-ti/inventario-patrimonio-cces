@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "label": "cobertura backend",
-  "message": "96.2%",
+  "label": "cobertura backend (linhas)",
+  "message": "96.4%",
   "color": "brightgreen"
 }
