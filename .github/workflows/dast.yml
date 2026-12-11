@@ -6,12 +6,9 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "0 6 * * 1" # segundas, 06:00 UTC
+  # Sem filtro de caminho: o check e obrigatorio no ruleset e precisa reportar em todo PR.
+  # O job "changes" decide se o scan roda; quando nao roda, o check fica "skipped" e conta como ok.
   pull_request:
-    paths:
-      - "backend/**"
-      - ".zap/**"
-      - "docker-compose.yml"
-      - ".github/workflows/dast.yml"
 
 permissions:
   contents: read
@@ -21,8 +18,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  changes:
+    name: Determine DAST scope
+    runs-on: ubuntu-latest
+    outputs:
+      scan: ${{ steps.scope.outputs.scan }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Detect changes that need the scan
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          # Agendado e manual sempre escaneiam; em PR, so se a API ou a configuracao mudou.
+          scan=true
+          if [ "${EVENT_NAME}" = "pull_request" ]; then
+            changed_files="$(git diff --name-only "${BASE_SHA}" "${HEAD_SHA}")"
+            if ! grep -Eq '^(backend/|\.zap/|docker-compose\.yml$|\.github/workflows/dast\.yml$)' <<< "${changed_files}"; then
+              scan=false
+            fi
+          fi
+          echo "scan=${scan}" >> "${GITHUB_OUTPUT}"
+
   zap-api-ephemeral:
     name: OWASP ZAP API scan (ephemeral stack)
+    needs: changes
+    if: needs.changes.outputs.scan == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # Gate: uma regra marcada como FAIL em .zap/rules.tsv reprova a execução (ADR 0012).
