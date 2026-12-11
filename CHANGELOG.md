@@ -21,6 +21,16 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 - Documentação da Segunda Unidade revisada: modelo de dados, guias de execução, visão, concorrência, segurança e privacidade, manual, DAST, estratégia de testes, README e `.env.example`.
 - Guia de Segurança e Privacidade: seção "Troca da senha local" com o procedimento (`SYSTEM_ADMIN_PASSWORD` e reinício), o encerramento das sessões, as regras de tamanho, a decisão de não haver troca pela própria pessoa e os testes que provam cada comportamento.
 
+## [v8.8.8] - 2026-12-11
+
+### Changed
+
+- CI: o gate de cobertura do backend (JaCoCo) sobe de 80% de linhas para 90% de linhas **e** 90% de ramos.
+
+### Added
+
+- README: selo de cobertura de ramos do backend, publicado na branch `badges` a cada release, ao lado do selo de linhas.
+
 ## [v8.8.7] - 2026-12-11
 
 ### Changed
