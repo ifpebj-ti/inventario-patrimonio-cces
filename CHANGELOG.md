@@ -21,6 +21,13 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 - Documentação da Segunda Unidade revisada: modelo de dados, guias de execução, visão, concorrência, segurança e privacidade, manual, DAST, estratégia de testes, README e `.env.example`.
 - Guia de Segurança e Privacidade: seção "Troca da senha local" com o procedimento (`SYSTEM_ADMIN_PASSWORD` e reinício), o encerramento das sessões, as regras de tamanho, a decisão de não haver troca pela própria pessoa e os testes que provam cada comportamento.
 
+## [v8.8.6] - 2026-12-10
+
+### Changed
+
+- Dependências (backend): Spring Boot 4.1.1 → 4.1.2, driver `postgresql` 42.7.13 → 42.7.14 e `java-jwt` 4.6.1 → 4.6.2. Os pins de segurança de Tomcat e Jackson saem do `build.gradle`: o Boot 4.1.2 já gerencia Tomcat 11.0.27 e Jackson 3.1.7 / 2.21.7, e o pin do Tomcat (11.0.26) passaria a rebaixar a versão. O pin do OpenTelemetry 1.67.0 continua, porque o Boot gerencia 1.62.0.
+- Ferramentas de build e CI: Gradle wrapper 8.14.6 → 9.9.3, `actions/setup-java` 4 → 6.3.0 e `hashicorp/setup-terraform` 3 → 4.0.1, com os SHAs fixados como no restante da esteira.
+
 ## [v8.8.5] - 2026-12-08
 
 ### Fixed
