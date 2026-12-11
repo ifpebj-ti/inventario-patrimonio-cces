@@ -15,6 +15,7 @@ import clp.inventory.repository.SectorAllocationRepository;
 import clp.inventory.repository.SectorRepository;
 import clp.inventory.repository.UserRepository;
 import clp.inventory.testsupport.TestAccess;
+import clp.inventory.testsupport.TestItems;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import java.nio.charset.StandardCharsets;
@@ -77,6 +78,7 @@ class AccessControlE2ETest {
   @Autowired TestRestTemplate http;
   @Autowired UserRepository users;
   @Autowired TestAccess access;
+  @Autowired TestItems testItems;
   @Autowired SectorRepository sectors;
   @Autowired SectorAllocationRepository allocations;
   @Autowired InventoryRepository inventories;
@@ -127,12 +129,17 @@ class AccessControlE2ETest {
     return access.role(name).id();
   }
 
+  // Como num login novo: o token sai com a versão de sessão que a conta tem agora (desativar a
+  // conta sobe essa versão e encerra os tokens anteriores).
   private HttpHeaders headers(User user) {
+    int sessionVersion = users.findById(user.getId()).orElseThrow().getTokenVersion();
     HttpHeaders headers = new HttpHeaders();
     headers.setContentType(MediaType.APPLICATION_JSON);
     headers.setBearerAuth(
         JWT.create()
             .withIssuer("inventory")
+            .withJWTId(java.util.UUID.randomUUID().toString())
+            .withClaim("ver", sessionVersion)
             .withSubject(user.getId().toString())
             .withExpiresAt(Instant.now().plusSeconds(3600))
             .sign(Algorithm.HMAC256(SECRET)));
@@ -142,6 +149,21 @@ class AccessControlE2ETest {
   private <T> ResponseEntity<T> call(
       User user, HttpMethod method, String url, Object body, Class<T> type) {
     return http.exchange(url, method, new HttpEntity<>(body, headers(user)), type);
+  }
+
+  /** PATCH /notes com o If-Match da versão atual das observações (lida antes, como o front faz). */
+  private HttpStatus patchNotes(User user, String itemUrl, Object notes) {
+    var item = call(user, HttpMethod.GET, itemUrl, null, Map.class);
+    var headers = headers(user);
+    headers.set(HttpHeaders.IF_MATCH, "\"" + item.getBody().get("notesVersion") + "\"");
+    return HttpStatus.valueOf(
+        http.exchange(
+                itemUrl + "/notes",
+                HttpMethod.PATCH,
+                new HttpEntity<>(notes, headers),
+                String.class)
+            .getStatusCode()
+            .value());
   }
 
   private HttpStatus status(User user, HttpMethod method, String url, Object body) {
@@ -225,7 +247,7 @@ class AccessControlE2ETest {
   }
 
   @Test
-  void inventoryDetailsItemsAndExportRequireTheSector() {
+  void inventoryDetailsAndItemsRequireTheSectorAndExportRequiresManagement() {
     Scenario s = new Scenario();
     String details = "/inventory/" + s.inventoryA.id();
     String listing =
@@ -236,8 +258,14 @@ class AccessControlE2ETest {
     for (User user : List.of(s.admin, s.managerA, s.operatorA, s.consultA)) {
       assertThat(status(user, HttpMethod.GET, details, null)).isEqualTo(HttpStatus.OK);
       assertThat(status(user, HttpMethod.GET, listing, null)).isEqualTo(HttpStatus.OK);
-      assertThat(status(user, HttpMethod.GET, export, null)).isEqualTo(HttpStatus.OK);
       assertThat(status(user, HttpMethod.GET, itemUrl, null)).isEqualTo(HttpStatus.OK);
+    }
+    // A planilha leva o responsável e o valor de todos os bens: só administrador e gestor exportam.
+    for (User user : List.of(s.admin, s.managerA)) {
+      assertThat(status(user, HttpMethod.GET, export, null)).isEqualTo(HttpStatus.OK);
+    }
+    for (User user : List.of(s.operatorA, s.consultA)) {
+      assertThat(status(user, HttpMethod.GET, export, null)).isEqualTo(HttpStatus.FORBIDDEN);
     }
     // Outro setor não enxerga nada do inventário A.
     assertThat(status(s.managerB, HttpMethod.GET, details, null)).isEqualTo(HttpStatus.FORBIDDEN);
@@ -298,6 +326,8 @@ class AccessControlE2ETest {
     }
     assertThat(inventories.findById(s.inventoryA.id())).isPresent();
     assertThat(status(s.managerA, HttpMethod.PUT, url, edit)).isEqualTo(HttpStatus.OK);
+    // Finalizar exige que nenhum item esteja pendente.
+    testItems.validateAll(s.inventoryA.id());
     assertThat(status(s.managerA, HttpMethod.POST, url + "/finalize", null))
         .isEqualTo(HttpStatus.OK);
   }
@@ -325,7 +355,16 @@ class AccessControlE2ETest {
     assertThat(status(s.operatorA, HttpMethod.PUT, url, itemBody(s.itemA, true, "Outra")))
         .isEqualTo(HttpStatus.FORBIDDEN);
     assertThat(items.findById(s.itemA.id()).orElseThrow().description()).isEqualTo("Mesa");
+    // Item validado só aceita observações: nem o gestor altera os dados.
     assertThat(status(s.managerA, HttpMethod.PUT, url, itemBody(s.itemA, true, "Outra")))
+        .isEqualTo(HttpStatus.CONFLICT);
+    assertThat(items.findById(s.itemA.id()).orElseThrow().description()).isEqualTo("Mesa");
+    // Para corrigir, o gestor desvalida antes (o operador não pode).
+    assertThat(status(s.operatorA, HttpMethod.PUT, url, itemBody(s.itemA, false, "Mesa")))
+        .isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(status(s.managerA, HttpMethod.PUT, url, itemBody(s.itemA, false, "Mesa")))
+        .isEqualTo(HttpStatus.OK);
+    assertThat(status(s.managerA, HttpMethod.PUT, url, itemBody(s.itemA, false, "Outra")))
         .isEqualTo(HttpStatus.OK);
     assertThat(items.findById(s.itemA.id()).orElseThrow().description()).isEqualTo("Outra");
   }
@@ -343,14 +382,15 @@ class AccessControlE2ETest {
           .isEqualTo(HttpStatus.FORBIDDEN);
     }
     assertThat(items.findById(s.itemA.id()).orElseThrow().isValid()).isFalse();
-    assertThat(status(s.operatorA, HttpMethod.PATCH, url + "/notes", notes))
-        .isEqualTo(HttpStatus.OK);
+    assertThat(patchNotes(s.operatorA, url, notes)).isEqualTo(HttpStatus.OK);
   }
 
   @Test
   void finalizedInventoryBlocksValidationAndStructureChanges() {
     Scenario s = new Scenario();
     String url = "/item/" + s.itemA.id();
+    // Item não localizado conta como conferido: finaliza sem validar o item.
+    testItems.markAllNotFound(s.inventoryA.id());
     assertThat(
             status(
                 s.managerA, HttpMethod.POST, "/inventory/" + s.inventoryA.id() + "/finalize", null))
@@ -410,7 +450,7 @@ class AccessControlE2ETest {
         .isEqualTo(HttpStatus.FORBIDDEN);
     assertThat(
             status(s.managerA, HttpMethod.DELETE, "/inventory/clear-items?inventoryId=" + id, null))
-        .isEqualTo(HttpStatus.NO_CONTENT);
+        .isEqualTo(HttpStatus.OK);
     assertThat(importCsv(s.managerA, id).getStatusCode()).isEqualTo(HttpStatus.CREATED);
   }
 

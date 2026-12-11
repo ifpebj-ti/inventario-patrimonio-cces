@@ -21,8 +21,8 @@ ssh_public_key = "ssh-ed25519 AAAA... usuario@maquina"
 # Use /32 when allowing a single public IP.
 allowed_ssh_cidrs = ["203.0.113.10/32"]
 
-# O site e publico e o Let's Encrypt (HTTP-01) valida pela porta 80 a partir da internet:
-# 80/443 precisam estar abertos para 0.0.0.0/0. Restringir aqui impede a emissao do certificado.
+# Primeira instalacao, sem Load Balancer: o Let's Encrypt (HTTP-01) valida pela porta 80 da VM, entao
+# 80/443 precisam estar abertos para 0.0.0.0/0. Depois que o DNS apontar para o LB, use [] (runbook 4.18).
 allowed_web_cidrs = ["0.0.0.0/0"]
 
 # IPs que podem abrir a UI do Portainer e o Grafana (aplicado pelo Nginx). Nunca 0.0.0.0/0.
@@ -36,6 +36,21 @@ acme_email = "voce@exemplo.com"
 # backup_bucket_name    = "inventarium-backups"
 # backup_retention_days = 30
 # manage_backup_iam     = true
+
+# Load Balancer e WAF da OCI (ADR 0009). Os padroes servem; so mexa se precisar.
+# lb_public_subnet_cidr = "10.42.0.128/27"  # subnet publica so do LB, dentro da VCN e sem sobrepor as outras
+# lb_min_mbps           = 10                # banda minima (faixa gratuita, a confirmar no Cost Estimator)
+# lb_max_mbps           = 100
+# waf_mode              = "BLOCK"           # padrao (ADR 0014); "DETECTION" so registra e serve para voltar atras
+# waf_rate_limit_exempt_cidrs = []        # so durante o teste de carga, um /32 (runbook 4.19)
+# manage_edge_iam       = false             # true cria a policy para a VM trocar o certificado do LB
+#
+# O listener HTTPS so nasce depois do primeiro certificado enviado ao LB (docs/wiki/Deploy-em-Producao-OCI.md,
+# secao 4.15): rode push-lb-certificate.sh --bootstrap na VM e preencha os dois valores abaixo.
+# lb_https_enabled              = true
+# lb_bootstrap_certificate_name = "inventarium-AAAAMMDD-xxxxxxxx"
+#
+# Com o LB em producao a VM nao aceita 80/443 direto da internet: allowed_web_cidrs = [] (runbook 4.18).
 
 # Compute
 app_instance_shape      = "VM.Standard.E5.Flex"

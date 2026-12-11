@@ -1,0 +1,41 @@
+# Autovigilancia da stack. O Watchdog dispara sempre; o Alertmanager o envia ao Discord como "heartbeat"
+# (alertmanager.yml). Silencio no canal por mais de ~4 horas significa que a observabilidade caiu.
+groups:
+  - name: observabilidade
+    rules:
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: "Observabilidade viva"
+          description: "Mensagem periodica de heartbeat: o Prometheus avalia as regras e o Alertmanager entrega no Discord."
+
+      - alert: ObservabilidadeAlvoFora
+        expr: up{job=~"alertmanager|loki|blackbox-exporter"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          resource: observabilidade
+        annotations:
+          summary: "Componente de observabilidade fora: {{ $labels.job }}"
+          description: "O Prometheus nao consegue ler {{ $labels.job }} ha mais de 2 minutos."
+
+      - alert: AlertmanagerFalhaNoEnvio
+        expr: sum by (integration) (rate(alertmanager_notifications_failed_total[5m])) > 0
+        for: 2m
+        labels:
+          severity: critical
+          resource: observabilidade
+        annotations:
+          summary: "Alertmanager nao consegue entregar avisos ({{ $labels.integration }})"
+          description: "Os envios para {{ $labels.integration }} estao falhando (webhook do Discord ausente, invalido ou sem rede). Confira o arquivo de segredo e o log do container obs-alertmanager."
+
+      - alert: PrometheusFalhaNasRegras
+        expr: sum(increase(prometheus_rule_evaluation_failures_total[5m])) > 0
+        labels:
+          severity: warning
+          resource: observabilidade
+        annotations:
+          summary: "O Prometheus falhou ao avaliar regras de alerta"
+          description: "Houve falhas de avaliacao de regra nos ultimos 5 minutos; algum alerta pode nao estar funcionando."

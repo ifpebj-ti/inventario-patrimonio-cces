@@ -33,11 +33,14 @@ log "copiando o Alloy para $APP_DIR"
 mkdir -p "$APP_DIR"
 install -m 0644 "$src/docker-compose.alloy.yml" "$APP_DIR/docker-compose.alloy.yml"
 install -m 0644 "$src/config.alloy" "$APP_DIR/config.alloy"
-# As metricas do backend so existem na VM da aplicacao; na outra o arquivo fica vazio (valido no Alloy).
+# As metricas do backend e o access.log do Nginx so existem na VM da aplicacao; na outra os arquivos ficam
+# vazios (validos no Alloy).
 if [ "$vm_name" = "app" ]; then
   install -m 0644 "$src/backend.alloy" "$APP_DIR/backend.alloy"
+  install -m 0644 "$src/nginx.alloy" "$APP_DIR/nginx.alloy"
 else
   : > "$APP_DIR/backend.alloy"
+  : > "$APP_DIR/nginx.alloy"
 fi
 (
   umask 077

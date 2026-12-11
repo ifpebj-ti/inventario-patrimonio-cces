@@ -1,0 +1,88 @@
+# Alertas de infraestrutura (CPU, memoria, disco, VM sem metricas e reinicio). As metricas chegam do Alloy de
+# cada VM por remote write; o rotulo "vm" (app ou observability) identifica de qual VM e cada serie.
+# Dois niveis (warning e critical): o critical inibe o warning do mesmo recurso e da mesma VM (alertmanager.yml).
+# Limiares iniciais; ajuste depois de olhar o comportamento real nos dashboards.
+# NAO ha alertas por container: o cAdvisor do Alloy expoe so a raiz do cgroup (id="/") nesta VM, sem o rotulo
+# "name". A queda do backend e coberta por BackendFora e pelos testes externos (borda.yml).
+groups:
+  - name: infraestrutura
+    rules:
+      - alert: CpuAlta
+        expr: 100 * (1 - avg by (vm) (rate(node_cpu_seconds_total{mode="idle"}[2m]))) > 85
+        for: 3m
+        labels:
+          severity: warning
+          resource: cpu
+        annotations:
+          summary: "CPU alta na VM {{ $labels.vm }}"
+          description: "CPU em {{ $value | printf \"%.0f\" }}% ha mais de 3 minutos (limite: 85%)."
+
+      - alert: CpuCritica
+        expr: 100 * (1 - avg by (vm) (rate(node_cpu_seconds_total{mode="idle"}[2m]))) > 95
+        for: 2m
+        labels:
+          severity: critical
+          resource: cpu
+        annotations:
+          summary: "CPU saturada na VM {{ $labels.vm }}"
+          description: "CPU em {{ $value | printf \"%.0f\" }}% ha mais de 2 minutos (limite: 95%). A aplicacao pode ficar lenta ou parar."
+
+      - alert: MemoriaAlta
+        expr: max by (vm) (100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) > 85
+        for: 5m
+        labels:
+          severity: warning
+          resource: memoria
+        annotations:
+          summary: "Memoria alta na VM {{ $labels.vm }}"
+          description: "Memoria em uso: {{ $value | printf \"%.0f\" }}% ha mais de 5 minutos (limite: 85%)."
+
+      - alert: MemoriaCritica
+        expr: max by (vm) (100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) > 93
+        for: 2m
+        labels:
+          severity: critical
+          resource: memoria
+        annotations:
+          summary: "Memoria quase esgotada na VM {{ $labels.vm }}"
+          description: "Memoria em uso: {{ $value | printf \"%.0f\" }}% ha mais de 2 minutos (limite: 93%). Risco de o kernel matar processos (OOM)."
+
+      - alert: DiscoCheio
+        expr: max by (vm, mountpoint) (100 * (1 - node_filesystem_avail_bytes{fstype=~"ext4|xfs|btrfs"} / node_filesystem_size_bytes{fstype=~"ext4|xfs|btrfs"})) > 80
+        for: 5m
+        labels:
+          severity: warning
+          resource: disco
+        annotations:
+          summary: "Disco enchendo na VM {{ $labels.vm }} ({{ $labels.mountpoint }})"
+          description: "{{ $labels.mountpoint }} em {{ $value | printf \"%.0f\" }}% de uso (limite: 80%)."
+
+      - alert: DiscoCritico
+        expr: max by (vm, mountpoint) (100 * (1 - node_filesystem_avail_bytes{fstype=~"ext4|xfs|btrfs"} / node_filesystem_size_bytes{fstype=~"ext4|xfs|btrfs"})) > 90
+        for: 2m
+        labels:
+          severity: critical
+          resource: disco
+        annotations:
+          summary: "Disco quase cheio na VM {{ $labels.vm }} ({{ $labels.mountpoint }})"
+          description: "{{ $labels.mountpoint }} em {{ $value | printf \"%.0f\" }}% de uso (limite: 90%). Banco, logs e backups podem parar de gravar."
+
+      # Cada VM empurra as proprias metricas (Alloy). Se uma delas some, nenhum outro alerta dela dispara.
+      - alert: VmSemMetricas
+        expr: absent_over_time(node_cpu_seconds_total{vm="app"}[3m]) or absent_over_time(node_cpu_seconds_total{vm="observability"}[3m])
+        for: 1m
+        labels:
+          severity: critical
+          resource: coleta
+        annotations:
+          summary: "A VM {{ $labels.vm }} parou de enviar metricas"
+          description: "Nenhuma metrica de servidor chegou da VM {{ $labels.vm }} nos ultimos 3 minutos. A VM, o Alloy ou a rede podem ter caido."
+
+      - alert: VmReiniciou
+        expr: max by (vm) (changes(node_boot_time_seconds[10m])) > 0
+        labels:
+          severity: warning
+          resource: boot
+        annotations:
+          summary: "A VM {{ $labels.vm }} reiniciou"
+          description: "O horario de boot da VM {{ $labels.vm }} mudou nos ultimos 10 minutos."

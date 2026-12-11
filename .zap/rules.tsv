@@ -1,0 +1,30 @@
+# Regras do OWASP ZAP (formato: <id-da-regra>	<IGNORE|INFO|WARN|FAIL>	<comentário>)
+# Usado por zap-baseline.py/zap-api-scan.py via -c. Sem uma linha aqui o padrão é WARN.
+# FAIL reprova o scan ativo (dast.yml); WARN só aparece no relatório (ADR 0012).
+#
+# Falsos positivos conhecidos do stack efêmero (docker compose, SEM Nginx): os headers de segurança
+# vêm do Nginx (infra/nginx/app-vm/snippets/headers-*.conf), então ficam ausentes nesse ambiente.
+10020	WARN	(Anti-clickjacking Header) avaliado em produção; no stack efêmero use IGNORE se aparecer sem Nginx
+10021	WARN	(X-Content-Type-Options) idem
+10038	WARN	(Content Security Policy Header Not Set) idem
+10049	IGNORE	(Non-Storable Content) informativo, sem ação
+
+# Regras que reprovam a execução: injeção, execução remota e leitura de arquivos.
+6	FAIL	(Path Traversal)
+7	FAIL	(Remote File Inclusion)
+40003	FAIL	(CRLF Injection)
+40009	FAIL	(Server Side Include)
+40012	FAIL	(Cross Site Scripting (Reflected))
+40014	FAIL	(Cross Site Scripting (Persistent))
+40018	FAIL	(SQL Injection)
+40019	FAIL	(SQL Injection - MySQL)
+40020	FAIL	(SQL Injection - Hypersonic)
+40021	FAIL	(SQL Injection - Oracle)
+40022	FAIL	(SQL Injection - PostgreSQL)
+40043	FAIL	(Log4Shell)
+40045	FAIL	(Spring4Shell)
+90019	FAIL	(Server Side Code Injection)
+90020	FAIL	(Remote OS Command Injection)
+90021	FAIL	(XPath Injection)
+90023	FAIL	(XML External Entity)
+90035	FAIL	(Server Side Template Injection)

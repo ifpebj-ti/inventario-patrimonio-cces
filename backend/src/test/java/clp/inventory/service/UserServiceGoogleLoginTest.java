@@ -18,7 +18,8 @@ class UserServiceGoogleLoginTest {
   private final AuthorizationService auth = mock(AuthorizationService.class);
   private final UserRepository users = mock(UserRepository.class);
   private final UserService googleUsers =
-      new UserService(users, mock(SectorAllocationRepository.class), auth);
+      new UserService(
+          users, mock(SectorAllocationRepository.class), auth, mock(AdminAuditService.class));
 
   @Test
   void firstGoogleLoginCreatesAccountWithoutAccess() throws Exception {

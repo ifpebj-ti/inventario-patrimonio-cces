@@ -50,11 +50,11 @@ class CorsConfigTest {
   }
 
   @Test
-  void onlyBearerAndContentTypeHeadersAreAllowed_andRetryAfterIsExposed() {
+  void onlyBearerContentTypeAndIfMatchHeadersAreAllowed_andRetryAfterIsExposed() {
     var configuration = configurationFor(List.of("https://inventariumifpe.me"));
 
     assertThat(configuration.getAllowedHeaders())
-        .containsExactlyInAnyOrder("Authorization", "Content-Type");
+        .containsExactlyInAnyOrder("Authorization", "Content-Type", "If-Match");
     assertThat(configuration.getExposedHeaders()).contains("Retry-After", "Content-Disposition");
   }
 }

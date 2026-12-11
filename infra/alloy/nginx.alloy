@@ -1,0 +1,90 @@
+// Access log do Nginx do HOST (so na VM da aplicacao, como o backend.alloy). O Nginx grava em
+// /var/log/nginx/access.log no formato "redacted" (infra/nginx/app-vm/conf.d/00-hardening.conf):
+//   $remote_addr [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent "$http_referer" "$http_user_agent" rt=$request_time host=$host
+// O arquivo chega pelo ponto de montagem /host/root (somente leitura). Daqui saem:
+//   - os logs no Loki ({service="nginx"}), com a linha original intacta;
+//   - metricas de status e de latencia (loki_process_custom_nginx_*), lidas pelo Prometheus e usadas nos alertas.
+//
+// CARDINALIDADE: Host e metodo vem do cliente (um scanner manda qualquer valor). So viram rotulo se forem de uma
+// lista conhecida; o resto vira "outro". IP, URI e User-Agent NUNCA viram rotulo (ficam so na linha do log).
+
+local.file_match "nginx" {
+  path_targets = [{
+    "__path__" = "/host/root/var/log/nginx/access.log",
+    "service"  = "nginx",
+    "vm"       = sys.env("VM_NAME"),
+  }]
+}
+
+loki.source.file "nginx" {
+  targets    = local.file_match.nginx.targets
+  forward_to = [loki.process.nginx.receiver]
+  // Sem reler o arquivo inteiro no primeiro start: o historico viraria um falso pico de requisicoes.
+  tail_from_end = true
+}
+
+loki.process "nginx" {
+  stage.regex {
+    expression = `^(?P<ip>\S+) \[(?P<ts>[^\]]+)\] "(?P<method>\S+) (?P<uri>\S+) (?P<proto>[^"]+)" (?P<status>\d{3}) (?P<bytes>\d+) "(?P<referer>[^"]*)" "(?P<ua>[^"]*)" rt=(?P<rt>[0-9.]+) host=(?P<host>\S+)$`
+  }
+
+  stage.timestamp {
+    source = "ts"
+    format = "02/Jan/2006:15:04:05 -0700"
+  }
+
+  stage.template {
+    source   = "method_label"
+    template = `{{ if or (eq .method "GET") (eq .method "POST") (eq .method "PUT") (eq .method "PATCH") (eq .method "DELETE") (eq .method "OPTIONS") (eq .method "HEAD") }}{{ .method }}{{ else }}outro{{ end }}`
+  }
+
+  stage.template {
+    source   = "host_label"
+    template = `{{ if or (eq .host "inventariumifpe.me") (eq .host "www.inventariumifpe.me") (eq .host "api.inventariumifpe.me") (eq .host "portainer.inventariumifpe.me") (eq .host "sonar.inventariumifpe.me") (eq .host "grafana.inventariumifpe.me") }}{{ .host }}{{ else }}outro{{ end }}`
+  }
+
+  stage.labels {
+    values = {
+      status = "status",
+      method = "method_label",
+      host   = "host_label",
+    }
+  }
+
+  stage.metrics {
+    metric.counter {
+      name        = "nginx_http_requests_total"
+      description = "Requisicoes vistas no access.log do Nginx, por status, metodo e host."
+      match_all   = true
+      action      = "inc"
+    }
+
+    metric.histogram {
+      name        = "nginx_http_request_duration_seconds"
+      description = "Tempo de resposta do Nginx ($request_time), em segundos."
+      source      = "rt"
+      buckets     = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]
+    }
+  }
+
+  forward_to = [loki.write.obs.receiver]
+}
+
+// As metricas acima ficam no endpoint do proprio Alloy (so em 127.0.0.1:12345); este scrape as le e envia ao
+// Prometheus, descartando todo o resto das metricas internas do Alloy.
+prometheus.scrape "nginx_log_metrics" {
+  job_name        = "alloy-nginx"
+  targets         = [{ "__address__" = "127.0.0.1:12345" }]
+  scrape_interval = "15s"
+  forward_to      = [prometheus.relabel.nginx_log_metrics.receiver]
+}
+
+prometheus.relabel "nginx_log_metrics" {
+  forward_to = [prometheus.remote_write.obs.receiver]
+
+  rule {
+    source_labels = ["__name__"]
+    regex         = "loki_process_custom_nginx_.*"
+    action        = "keep"
+  }
+}

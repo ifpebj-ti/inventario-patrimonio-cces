@@ -28,8 +28,16 @@ import {
   Barcode,
   Save,
   TriangleAlert,
+  SearchX,
 } from 'lucide-react'
-import { updateItemRequest, updateItemNotesRequest } from '@/services/item'
+import {
+  NOTES_CONFLICT_MESSAGE,
+  NotesConflictError,
+  sameNotes,
+  updateItemRequest,
+  updateItemNotesRequest,
+  updateItemErrorMessage,
+} from '@/services/item'
 import { toast } from 'sonner'
 
 interface ItemDetailDrawerProps {
@@ -66,7 +74,12 @@ export const ItemDetailDrawer: React.FC<ItemDetailDrawerProps> = ({
     if (item) {
       setFormData({
         ...item,
-        isValid: item.isValid || (validateOnOpen && rooms.length > 0),
+        // Item não localizado não é validado direto: o gestor desfaz a marcação antes.
+        isValid:
+          item.isValid ||
+          (validateOnOpen &&
+            rooms.length > 0 &&
+            item.validationStatus !== 'NAO_LOCALIZADO'),
       })
       setFoundRoomId(item.foundRoomId ?? item.roomId ?? null)
       setObservations(item.observations ? [...item.observations] : [])
@@ -80,6 +93,7 @@ export const ItemDetailDrawer: React.FC<ItemDetailDrawerProps> = ({
 
   const hasRooms = rooms.length > 0
   const alreadyValidated = !!item?.isValid
+  const notFound = item?.validationStatus === 'NAO_LOCALIZADO'
   const validating = !!formData.isValid && !alreadyValidated
   const needsRoom = hasRooms && validating && foundRoomId === null
   const registeredRoomId = formData.roomId ?? null
@@ -134,13 +148,29 @@ export const ItemDetailDrawer: React.FC<ItemDetailDrawerProps> = ({
       }
       const updatedItem = await updateItemRequest(payload)
 
-      // 2. Atualiza observações se houver alterações
-      const finalItem = await updateItemNotesRequest(
-        updatedItem.id,
-        newNoteText.trim()
-          ? [...observations, { id: null, content: newNoteText.trim() }]
-          : observations,
-      )
+      // 2. Atualiza observações só se mudaram: sem mudança não há o que gravar nem conflitar.
+      const notesToSave = newNoteText.trim()
+        ? [...observations, { id: null, content: newNoteText.trim() }]
+        : observations
+      let finalItem = updatedItem
+      if (!sameNotes(notesToSave, item?.observations ?? [])) {
+        try {
+          // A versão é a que a gaveta carregou, não a de agora: é ela que prova o que o usuário viu.
+          finalItem = await updateItemNotesRequest(
+            updatedItem.id,
+            notesToSave,
+            item?.notesVersion,
+          )
+        } catch (notesError) {
+          if (notesError instanceof NotesConflictError) {
+            // Os dados do item já foram gravados; a gaveta passa a mostrar as observações atuais.
+            onItemUpdated(updatedItem)
+            toast.error(NOTES_CONFLICT_MESSAGE)
+            return
+          }
+          throw notesError
+        }
+      }
 
       // Garante que o status isValid modificado pelo usuário seja mantido
       const itemToEmit: Item = {
@@ -154,7 +184,7 @@ export const ItemDetailDrawer: React.FC<ItemDetailDrawerProps> = ({
       onClose()
     } catch (error) {
       console.error('Erro ao salvar item:', error)
-      toast.error('Não foi possível salvar as alterações do item.')
+      toast.error(updateItemErrorMessage(error))
     } finally {
       setIsSaving(false)
     }
@@ -212,16 +242,18 @@ export const ItemDetailDrawer: React.FC<ItemDetailDrawerProps> = ({
                   Status de Verificação
                 </span>
                 <span className="block text-[11px] leading-tight text-muted-foreground">
-                  {formData.isValid
-                    ? 'Item conferido fisicamente no local.'
-                    : 'Pendente de conferência ou ausente.'}
+                  {notFound
+                    ? 'Marcado como não localizado. O gestor precisa desfazer a marcação antes de validar.'
+                    : formData.isValid
+                      ? 'Item conferido fisicamente no local.'
+                      : 'Pendente de conferência ou ausente.'}
                 </span>
               </div>
 
               <UiButton
                 variant={formData.isValid ? 'success' : 'default'}
                 type="button"
-                disabled={isSaving}
+                disabled={isSaving || notFound}
                 onClick={toggleValidationStatus}
                 className={
                   formData.isValid
@@ -229,7 +261,12 @@ export const ItemDetailDrawer: React.FC<ItemDetailDrawerProps> = ({
                     : 'shrink-0 bg-warning text-white hover:bg-warning/90'
                 }
               >
-                {formData.isValid ? (
+                {notFound ? (
+                  <>
+                    <SearchX />
+                    <span>Não localizado</span>
+                  </>
+                ) : formData.isValid ? (
                   <>
                     <CheckCircle2 />
                     <span>Verificado</span>

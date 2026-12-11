@@ -4,7 +4,7 @@
 # subnet da aplicacao (NSG) e o acesso humano passa pelo Nginx da VM da aplicacao.
 #
 # Cada servico tem limite de memoria: o SonarQube e o maior consumidor e, sem limite, derruba a VM.
-# A soma dos limites (~6,8 GB) deixa folga para o SO e o Docker.
+# A soma dos limites (~6,9 GB) deixa folga para o SO e o Docker.
 # Segredos e versoes vem do .env gerado na VM (0600) por bootstrap-observability.sh; nunca do Git.
 name: inventarium-observability
 
@@ -23,9 +23,42 @@ services:
       - --web.enable-remote-write-receiver
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/rules:/etc/prometheus/rules:ro
       - prometheus-data:/prometheus
     ports:
       - "9090:9090"
+    networks:
+      - obs-net
+
+  # Entrega os alertas do Prometheus no Discord. Sem porta publicada: so o Prometheus (rede obs-net) fala com ele.
+  # A URL do webhook vem do arquivo de segredo da VM (0600, dono 65534), nunca do Git nem do compose.
+  alertmanager:
+    container_name: obs-alertmanager
+    image: prom/alertmanager:v0.35.1
+    restart: unless-stopped
+    mem_limit: 96m
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      # Instancia unica: sem clustering (evita abrir a porta 9094).
+      - --cluster.listen-address=
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./secrets/discord-webhook:/etc/alertmanager/secrets/discord-webhook:ro
+      - alertmanager-data:/alertmanager
+    networks:
+      - obs-net
+
+  # Testa a URL publica (HTTP e TLS) por fora da VM da aplicacao. Sem porta publicada.
+  blackbox:
+    container_name: obs-blackbox
+    image: prom/blackbox-exporter:v0.30.0
+    restart: unless-stopped
+    mem_limit: 64m
+    command:
+      - --config.file=/etc/blackbox/blackbox.yml
+    volumes:
+      - ./blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
     networks:
       - obs-net
 
@@ -74,6 +107,16 @@ services:
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_SERVER_ROOT_URL: https://grafana.inventariumifpe.me/
+      # O Grafana e publico (Nginx sem allowlist): so entra quem autentica. Nada de acesso anonimo, dashboards
+      # publicos, snapshots externos nem /metrics aberto; cookie so por HTTPS.
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_PUBLIC_DASHBOARDS_ENABLED: "false"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
+      GF_METRICS_ENABLED: "false"
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SECURITY_COOKIE_SAMESITE: lax
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_USERS_ALLOW_ORG_CREATE: "false"
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - grafana-data:/var/lib/grafana
@@ -130,6 +173,7 @@ services:
       - obs-net
 
 volumes:
+  alertmanager-data:
   prometheus-data:
   loki-data:
   tempo-data:

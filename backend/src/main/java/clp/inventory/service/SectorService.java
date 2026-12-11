@@ -1,5 +1,6 @@
 package clp.inventory.service;
 
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.dto.SectorDto;
 import clp.inventory.model.Sector;
 import clp.inventory.repository.InventoryRepository;
@@ -7,8 +8,10 @@ import clp.inventory.repository.ItemAuditRepository;
 import clp.inventory.repository.RoomRepository;
 import clp.inventory.repository.SectorAllocationRepository;
 import clp.inventory.repository.SectorRepository;
+import clp.inventory.utils.AuditChanges;
 import java.util.List;
 import java.util.NoSuchElementException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +26,7 @@ public class SectorService {
   private final ItemAuditRepository itemAuditRepository;
   private final RoomRepository roomRepository;
   private final AuthorizationService authorizationService;
+  private final AdminAuditService adminAuditService;
 
   public SectorService(
       SectorRepository sectorRepository,
@@ -30,24 +34,43 @@ public class SectorService {
       InventoryRepository inventoryRepository,
       ItemAuditRepository itemAuditRepository,
       RoomRepository roomRepository,
-      AuthorizationService authorizationService) {
+      AuthorizationService authorizationService,
+      AdminAuditService adminAuditService) {
     this.sectorRepository = sectorRepository;
     this.sectorAllocationRepository = sectorAllocationRepository;
     this.inventoryRepository = inventoryRepository;
     this.itemAuditRepository = itemAuditRepository;
     this.roomRepository = roomRepository;
     this.authorizationService = authorizationService;
+    this.adminAuditService = adminAuditService;
   }
 
   @Transactional
   public Sector createSector(SectorDto dto, long actingUserId) {
     authorizationService.requireAdmin(actingUserId);
     validateFields(dto);
-    if (sectorRepository.existsByName(dto.name())) {
-      throw new IllegalArgumentException("Sector with name '" + dto.name() + "' already exists");
+    String name = dto.name().trim();
+    if (sectorRepository.existsByName(name)) {
+      throw duplicateName(name);
     }
-    Sector sector = new Sector(dto.name().trim(), dto.code());
-    return sectorRepository.save(sector);
+    Sector created;
+    try {
+      // saveAndFlush: a violação da constraint por uma corrida aparece aqui e vira 400.
+      created = sectorRepository.saveAndFlush(new Sector(name, dto.code()));
+    } catch (DataIntegrityViolationException e) {
+      throw duplicateName(name);
+    }
+    adminAuditService.record(
+        actingUserId,
+        created.id(),
+        AdminAuditService.ACTION_CREATE_SECTOR,
+        AdminAuditService.TARGET_SECTOR,
+        created.id(),
+        new AuditChanges()
+            .text("name", null, created.name())
+            .text("code", null, created.code())
+            .build());
+    return created;
   }
 
   @Transactional
@@ -55,28 +78,61 @@ public class SectorService {
     authorizationService.requireAdmin(actingUserId);
     validateFields(dto);
     Sector sector = findSectorByIdInternal(id);
-    if (sectorRepository.existsByNameAndIdNot(dto.name(), id)) {
-      throw new IllegalArgumentException("Sector with name '" + dto.name() + "' already exists");
+    String name = dto.name().trim();
+    if (sectorRepository.existsByNameAndIdNot(name, id)) {
+      throw duplicateName(name);
     }
-    sector.setName(dto.name().trim());
+    String oldName = sector.name();
+    String oldCode = sector.code();
+    sector.setName(name);
     sector.setCode(dto.code());
-    return sectorRepository.save(sector);
+    Sector updated;
+    try {
+      updated = sectorRepository.saveAndFlush(sector);
+    } catch (DataIntegrityViolationException e) {
+      throw duplicateName(name);
+    }
+    String changes =
+        new AuditChanges()
+            .text("name", oldName, updated.name())
+            .text("code", oldCode, updated.code())
+            .build();
+    if (changes != null) {
+      adminAuditService.record(
+          actingUserId,
+          id,
+          AdminAuditService.ACTION_UPDATE_SECTOR,
+          AdminAuditService.TARGET_SECTOR,
+          id,
+          changes);
+    }
+    return updated;
   }
 
   @Transactional
   public Sector activateSector(long id, long actingUserId) {
     authorizationService.requireAdmin(actingUserId);
     Sector sector = findSectorByIdInternal(id);
+    boolean changed = !sector.active();
     sector.setActive(true);
-    return sectorRepository.save(sector);
+    Sector saved = sectorRepository.save(sector);
+    if (changed) {
+      recordSectorAct(actingUserId, id, AdminAuditService.ACTION_ACTIVATE_SECTOR);
+    }
+    return saved;
   }
 
   @Transactional
   public Sector deactivateSector(long id, long actingUserId) {
     authorizationService.requireAdmin(actingUserId);
     Sector sector = findSectorByIdInternal(id);
+    boolean changed = sector.active();
     sector.setActive(false);
-    return sectorRepository.save(sector);
+    Sector saved = sectorRepository.save(sector);
+    if (changed) {
+      recordSectorAct(actingUserId, id, AdminAuditService.ACTION_DEACTIVATE_SECTOR);
+    }
+    return saved;
   }
 
   /**
@@ -95,6 +151,21 @@ public class SectorService {
     // Setor excluível não tem inventário nem auditoria, então as salas dele não têm itens ligados.
     roomRepository.deleteBySector_Id(sector.id());
     sectorRepository.delete(sector);
+    adminAuditService.record(
+        actingUserId,
+        id,
+        AdminAuditService.ACTION_DELETE_SECTOR,
+        AdminAuditService.TARGET_SECTOR,
+        id,
+        new AuditChanges()
+            .text("name", sector.name(), null)
+            .text("code", sector.code(), null)
+            .build());
+  }
+
+  private void recordSectorAct(long actingUserId, long sectorId, String action) {
+    adminAuditService.record(
+        actingUserId, sectorId, action, AdminAuditService.TARGET_SECTOR, sectorId, null);
   }
 
   public boolean isDeletable(long sectorId) {
@@ -128,15 +199,19 @@ public class SectorService {
         .orElseThrow(() -> new NoSuchElementException("Sector not found with id: " + id));
   }
 
+  private InvalidInputException duplicateName(String name) {
+    return new InvalidInputException("Sector with name '" + name + "' already exists");
+  }
+
   private void validateFields(SectorDto dto) {
     if (dto.name() == null || dto.name().trim().isEmpty()) {
-      throw new IllegalArgumentException("Sector name cannot be null or empty");
+      throw new InvalidInputException("Sector name cannot be null or empty");
     }
     if (dto.name().trim().length() > 255) {
-      throw new IllegalArgumentException("Sector name cannot exceed 255 characters");
+      throw new InvalidInputException("Sector name cannot exceed 255 characters");
     }
     if (dto.code() != null && dto.code().length() > 100) {
-      throw new IllegalArgumentException("Sector code cannot exceed 100 characters");
+      throw new InvalidInputException("Sector code cannot exceed 100 characters");
     }
   }
 }

@@ -14,11 +14,14 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface InventoryRepository extends JpaRepository<Inventory, Long> {
 
+  /** Lê o inventário com SELECT ... FOR UPDATE: quem chega depois espera o fim da transação. */
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select i from Inventory i where i.id = :id")
   Optional<Inventory> findByIdForUpdate(@Param("id") long id);
 
   boolean existsByNameAndUser_Id(String name, Long userId);
+
+  boolean existsByNameAndUser_IdAndIdNot(String name, Long userId, Long id);
 
   List<Inventory> findBySector_Id(long sectorId);
 

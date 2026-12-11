@@ -1,5 +1,6 @@
 package clp.inventory.model;
 
+import clp.inventory.config.InvalidInputException;
 import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -60,10 +61,19 @@ public class Inventory {
       throw new IllegalStateException("O inventário já foi finalizado.");
     }
     if (completedAt == null || (createdAt != null && completedAt.isBefore(createdAt))) {
-      throw new IllegalArgumentException("Data de finalização inválida.");
+      throw new InvalidInputException("Data de finalização inválida.");
     }
     this.completedAt = completedAt;
     this.status = Status.CONCLUIDO;
+  }
+
+  /** Volta um inventário finalizado para em andamento. A data de finalização deixa de valer. */
+  public void reopen() {
+    if (status != Status.CONCLUIDO) {
+      throw new IllegalStateException("O inventário não está finalizado.");
+    }
+    this.completedAt = null;
+    this.status = Status.EM_ANDAMENTO;
   }
 
   @ManyToOne
