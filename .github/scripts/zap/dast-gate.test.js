@@ -35,6 +35,21 @@ test("toda linha de regra tem id numerico e acao valida", () => {
   }
 });
 
-test("o scan roda em PR que muda o backend", () => {
-  assert.match(workflow, /pull_request:\n\s+paths:\n(?:\s+- .*\n)*?\s+- "backend\/\*\*"/);
+// Check obrigatorio precisa reportar em todo PR: o filtro e no job, nao no workflow.
+test("o workflow roda em todo PR, sem filtro de caminho", () => {
+  assert.doesNotMatch(workflow, /^\s+paths(-ignore)?:/m);
+  assert.match(workflow, /needs: changes\n\s+if: needs\.changes\.outputs\.scan == 'true'/);
+});
+
+test("o scan roda quando muda o backend ou a configuracao do ZAP", () => {
+  const pattern = /grep -Eq '([^']+)'/.exec(workflow);
+  assert.ok(pattern, "filtro de caminhos ausente");
+  const scope = new RegExp(pattern[1]);
+
+  for (const file of ["backend/build.gradle", ".zap/rules.tsv", "docker-compose.yml", ".github/workflows/dast.yml"]) {
+    assert.match(file, scope);
+  }
+  for (const file of ["frontend/src/app/page.tsx", "docs/wiki/Home.md", "docker-compose.production.yml"]) {
+    assert.doesNotMatch(file, scope);
+  }
 });

@@ -66,7 +66,7 @@ docker run --rm -v "${PWD}/zap-out:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable z
 
 ## Evoluindo para bloqueante
 
-Quando uma regra `FAIL` disparar: abra o relatório no artefato `zap-api-ephemeral` e corrija o problema. Se for falso positivo, mude a regra em `.zap/rules.tsv` com a justificativa no próprio PR. O check ainda não é obrigatório no ruleset.
+Quando uma regra `FAIL` disparar: abra o relatório no artefato `zap-api-ephemeral` e corrija o problema. Se for falso positivo, mude a regra em `.zap/rules.tsv` com a justificativa no próprio PR. O check é obrigatório no ruleset `Protect main`; em PRs que não mudam a API ele fica *skipped*.
 
 ## Como desligar (rollback)
 
