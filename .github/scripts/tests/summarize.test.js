@@ -159,3 +159,45 @@ test("--badge-branches grava o selo de ramos", () => {
 
   assert.equal(JSON.parse(fs.readFileSync(badge, "utf8")).message, "75.0%");
 });
+
+const SUMMARY = JSON.stringify({ total: { lines: { pct: 41.5 }, branches: { pct: 30 } } });
+
+test("le o resumo de cobertura do frontend (json-summary)", () => {
+  const { readCoverageSummary } = require("./summarize");
+  const root = tempDir({ "coverage-summary.json": SUMMARY });
+
+  assert.deepEqual(readCoverageSummary(path.join(root, "coverage-summary.json")), { line: 41.5, branch: 30 });
+  assert.equal(readCoverageSummary(path.join(root, "nao-existe.json")), null);
+});
+
+test("mostra a cobertura do frontend no resumo", () => {
+  const root = tempDir({ "coverage-summary.json": SUMMARY });
+
+  const text = buildSummary({ title: "T", suites: [], frontendCoverage: path.join(root, "coverage-summary.json") });
+
+  assert.match(text, /Cobertura de linhas do frontend: 41,5% \(ramos: 30,0%\)/);
+});
+
+test("--frontend-coverage grava os selos do frontend", () => {
+  const { execFileSync } = require("node:child_process");
+  const root = tempDir({ "coverage-summary.json": SUMMARY });
+  const [lines, branches] = [path.join(root, "l.json"), path.join(root, "r.json")];
+
+  execFileSync(process.execPath, [
+    path.join(__dirname, "summarize.js"),
+    "--frontend-coverage",
+    path.join(root, "coverage-summary.json"),
+    "--badge",
+    lines,
+    "--badge-branches",
+    branches,
+  ]);
+
+  assert.equal(JSON.parse(fs.readFileSync(lines, "utf8")).label, "cobertura frontend (linhas)");
+  assert.deepEqual(JSON.parse(fs.readFileSync(branches, "utf8")), {
+    schemaVersion: 1,
+    label: "cobertura frontend (ramos)",
+    message: "30.0%",
+    color: "red",
+  });
+});

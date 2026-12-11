@@ -177,7 +177,7 @@ jobs:
           (cd test-report && zip -qr "../test-report-${TAG}.zip" .)
           gh release upload "${TAG}" "test-report-${TAG}.zip" "test-report-${TAG}.md" --clobber
           # Nomes fixos: os selos de cobertura acompanham a ultima release.
-          for name in coverage-backend.json coverage-backend-branches.json; do
+          for name in coverage-backend.json coverage-backend-branches.json coverage-frontend.json coverage-frontend-branches.json; do
             badge="$(find test-report -name "${name}" | head -n 1)"
             if [ -n "${badge}" ]; then
               gh release upload "${TAG}" "${badge}" --clobber
@@ -277,6 +277,8 @@ jobs:
           }
           coverage coverage-backend.json "cobertura backend (linhas)"
           coverage coverage-backend-branches.json "cobertura backend (ramos)"
+          coverage coverage-frontend.json "cobertura frontend (linhas)"
+          coverage coverage-frontend-branches.json "cobertura frontend (ramos)"
 
           # Deploy: so quando o deploy realmente foi tentado.
           if [ "${DEPLOY_RESULT}" = "success" ] && [ "${DEPLOYED}" = "true" ]; then
