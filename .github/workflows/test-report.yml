@@ -47,7 +47,7 @@ jobs:
       - name: Summarize backend results
         if: always()
         run: |
-          node ../.github/scripts/tests/summarize.js --title "Backend (commit $(git rev-parse --short HEAD))"             --suite "Unitários, integração e E2E=build/test-results/test"             --jacoco build/reports/jacoco/test --badge build/coverage-backend.json > build/RESUMO-1-backend.md
+          node ../.github/scripts/tests/summarize.js --title "Backend (commit $(git rev-parse --short HEAD))"             --suite "Unitários, integração e E2E=build/test-results/test"             --jacoco build/reports/jacoco/test --badge build/coverage-backend.json --badge-branches build/coverage-backend-branches.json > build/RESUMO-1-backend.md
 
       - name: Upload backend results
         if: always()
@@ -59,6 +59,7 @@ jobs:
             backend/build/reports
             backend/build/RESUMO-1-backend.md
             backend/build/coverage-backend.json
+            backend/build/coverage-backend-branches.json
           retention-days: 14
           if-no-files-found: warn
 

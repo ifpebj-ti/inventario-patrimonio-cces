@@ -95,13 +95,25 @@ test("selo de cobertura no formato endpoint do shields, com cor pela meta", () =
 
   assert.deepEqual(buildBadge({ line: 94.14, branch: 80 }), {
     schemaVersion: 1,
-    label: "cobertura backend",
+    label: "cobertura backend (linhas)",
     message: "94.1%",
     color: "brightgreen",
   });
   assert.equal(buildBadge({ line: 85 }).color, "green");
   assert.equal(buildBadge({ line: 72 }).color, "yellow");
   assert.equal(buildBadge({ line: 40 }).color, "red");
+});
+
+test("selo de ramos usa o contador de branches", () => {
+  const { buildBadge } = require("./summarize");
+
+  assert.deepEqual(buildBadge({ line: 96.4, branch: 82.9 }, "branch"), {
+    schemaVersion: 1,
+    label: "cobertura backend (ramos)",
+    message: "82.9%",
+    color: "green",
+  });
+  assert.equal(buildBadge({ line: 96.4, branch: null }, "branch"), null);
 });
 
 test("sem cobertura medida nao ha selo", () => {
@@ -127,4 +139,23 @@ test("--badge grava o arquivo do selo junto com o resumo", () => {
   ]);
 
   assert.equal(JSON.parse(fs.readFileSync(badge, "utf8")).message, "90.0%");
+});
+
+test("--badge-branches grava o selo de ramos", () => {
+  const { execFileSync } = require("node:child_process");
+  const root = tempDir({
+    "jacoco/jacocoTestReport.xml":
+      '<report><counter type="LINE" missed="1" covered="9"/><counter type="BRANCH" missed="1" covered="3"/></report>',
+  });
+  const badge = path.join(root, "ramos.json");
+
+  execFileSync(process.execPath, [
+    path.join(__dirname, "summarize.js"),
+    "--jacoco",
+    path.join(root, "jacoco"),
+    "--badge-branches",
+    badge,
+  ]);
+
+  assert.equal(JSON.parse(fs.readFileSync(badge, "utf8")).message, "75.0%");
 });

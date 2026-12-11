@@ -176,11 +176,13 @@ jobs:
           cp test-report/RESUMO.md "test-report-${TAG}.md"
           (cd test-report && zip -qr "../test-report-${TAG}.zip" .)
           gh release upload "${TAG}" "test-report-${TAG}.zip" "test-report-${TAG}.md" --clobber
-          # Nome fixo: o selo do README le este arquivo da ultima release.
-          badge="$(find test-report -name coverage-backend.json | head -n 1)"
-          if [ -n "${badge}" ]; then
-            gh release upload "${TAG}" "${badge}" --clobber
-          fi
+          # Nomes fixos: os selos de cobertura acompanham a ultima release.
+          for name in coverage-backend.json coverage-backend-branches.json; do
+            badge="$(find test-report -name "${name}" | head -n 1)"
+            if [ -n "${badge}" ]; then
+              gh release upload "${TAG}" "${badge}" --clobber
+            fi
+          done
 
   deploy-production:
     name: Deploy to production
@@ -262,15 +264,19 @@ jobs:
           }
 
           # Cobertura: so aceita o formato esperado, o arquivo vem de um artefato.
-          src="$(find test-report -name coverage-backend.json 2>/dev/null | head -n 1 || true)"
-          if [ -n "${src}" ]; then
+          coverage() {
+            local name="$1" label="$2" src message color
+            src="$(find test-report -name "${name}" 2>/dev/null | head -n 1 || true)"
+            if [ -z "${src}" ]; then return 0; fi
             message="$(jq -r '.message' "${src}")"
             color="$(jq -r '.color' "${src}")"
             if [[ "${message}" =~ ^[0-9]+(\.[0-9]+)?%$ ]] && [[ "${color}" =~ ^[a-z]+$ ]]; then
-              jq -n --arg m "${message}" --arg c "${color}" '{schemaVersion: 1, label: "cobertura backend", message: $m, color: $c}' > coverage-backend.json
-              put coverage-backend.json coverage-backend.json
+              jq -n --arg l "${label}" --arg m "${message}" --arg c "${color}" '{schemaVersion: 1, label: $l, message: $m, color: $c}' > "${name}"
+              put "${name}" "${name}"
             fi
-          fi
+          }
+          coverage coverage-backend.json "cobertura backend (linhas)"
+          coverage coverage-backend-branches.json "cobertura backend (ramos)"
 
           # Deploy: so quando o deploy realmente foi tentado.
           if [ "${DEPLOY_RESULT}" = "success" ] && [ "${DEPLOYED}" = "true" ]; then
