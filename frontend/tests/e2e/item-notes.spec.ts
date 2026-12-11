@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { NOTES_CONFLICT_MESSAGE } from '../../src/services/item'
 
 // Observações do item com versão (FIN-13): o PATCH leva a versão que a tela viu no If-Match e, se

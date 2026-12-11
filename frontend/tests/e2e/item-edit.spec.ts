@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
 // Edição dos dados do item. A API devolve o preço formatado ("R$ 600,00"); o back-end valida de
 // fato (testes em Java). Aqui conferimos o que a interface envia e mostra.

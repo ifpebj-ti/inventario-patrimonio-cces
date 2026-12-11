@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { expandFilters, optionTexts, pickOption } from './select'
 
 // Alocação (usuário em setor com um cargo). O cargo vale só naquele setor.

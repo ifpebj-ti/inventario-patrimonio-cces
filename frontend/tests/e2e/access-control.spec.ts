@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
 // Controle de acesso por cargo na interface. O back-end autoriza de fato (testes em Java); aqui
 // conferimos o que cada cargo vê e consegue usar. O cargo vale por setor: 'dual' é gestor no setor

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
 // Garante que nenhuma tela tenha rolagem horizontal em celulares e tablets.
 const viewports = [

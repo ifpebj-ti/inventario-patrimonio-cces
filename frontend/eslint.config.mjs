@@ -76,6 +76,11 @@ const eslintConfig = [
       'react-hooks/set-state-in-effect': 'off',
     },
   },
+  {
+    // Os scripts .cjs de cobertura são CommonJS: require é o jeito de importar.
+    files: ['tests/coverage/*.cjs'],
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
 ]
 
 export default eslintConfig
