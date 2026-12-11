@@ -21,11 +21,27 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 - Documentação da Segunda Unidade revisada: modelo de dados, guias de execução, visão, concorrência, segurança e privacidade, manual, DAST, estratégia de testes, README e `.env.example`.
 - Guia de Segurança e Privacidade: seção "Troca da senha local" com o procedimento (`SYSTEM_ADMIN_PASSWORD` e reinício), o encerramento das sessões, as regras de tamanho, a decisão de não haver troca pela própria pessoa e os testes que provam cada comportamento.
 
-## [v8.8.8] - 2026-12-11
+## [v8.8.10] - 2026-12-11
+
+### Changed
+
+- CI: o gate de cobertura do backend (JaCoCo) sobe de 80% de linhas para 90% de linhas **e** 90% de ramos.
+
+### Added
+
+- README: selo de cobertura de ramos do backend, publicado na branch `badges` a cada release, ao lado do selo de linhas.
+
+## [v8.8.9] - 2026-12-11
 
 ### Fixed
 
 - Entradas inválidas que respondiam 500 (alertas 155 e 156 do ZAP, #370): `POST /item/pdf` com a lista de ids vazia (`[]`) agora responde 400 com "Informe ao menos um item." em vez de estourar uma `RuntimeException`; `POST /auth/login` com caractere de controle no usuário (como o nulo, que o PostgreSQL recusa) agora responde o mesmo 401 genérico de credenciais inválidas, inclusive com a conferência contra o hash descartável. Teste E2E novo cobre essas e as demais entradas malformadas, que já respondiam 4xx.
+
+## [v8.8.8] - 2026-12-11
+
+### Changed
+
+- Dependências (backend): merge do PR #245 do Dependabot (Spring Boot 4.1.2). A atualização já estava na `main` desde a v8.8.6, então a release não altera código.
 
 ## [v8.8.7] - 2026-12-11
 

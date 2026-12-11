@@ -2,7 +2,8 @@
 // resumo do job no GitHub Actions e para o pacote anexado a cada release.
 //
 // Uso: node summarize.js [--title T] --suite "Nome=arquivo-ou-diretorio" ... [--jacoco diretorio]
-//        [--badge arquivo.json]  (selo de cobertura do README, no formato "endpoint" do shields.io)
+//        [--badge arquivo.json] [--badge-branches arquivo.json]
+//        (selos de cobertura de linhas e de ramos do README, no formato "endpoint" do shields.io)
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -95,11 +96,13 @@ function buildSummary({ title, suites, jacoco }) {
   return `${lines.join("\n")}\n`;
 }
 
-function buildBadge(coverage) {
-  if (coverage?.line == null) return null;
-  const line = coverage.line;
-  const color = line >= 90 ? "brightgreen" : line >= 80 ? "green" : line >= 70 ? "yellow" : "red";
-  return { schemaVersion: 1, label: "cobertura backend", message: `${line.toFixed(1)}%`, color };
+const BADGE_LABELS = { line: "cobertura backend (linhas)", branch: "cobertura backend (ramos)" };
+
+function buildBadge(coverage, metric = "line") {
+  const value = coverage?.[metric];
+  if (value == null) return null;
+  const color = value >= 90 ? "brightgreen" : value >= 80 ? "green" : value >= 70 ? "yellow" : "red";
+  return { schemaVersion: 1, label: BADGE_LABELS[metric], message: `${value.toFixed(1)}%`, color };
 }
 
 function parseArgs(argv) {
@@ -111,6 +114,7 @@ function parseArgs(argv) {
     if (flag === "--title") options.title = value;
     else if (flag === "--jacoco") options.jacoco = value;
     else if (flag === "--badge") options.badge = value;
+    else if (flag === "--badge-branches") options.badgeBranches = value;
     else if (flag === "--suite") {
       const separator = value.indexOf("=");
       if (separator < 1) throw new Error(`Use --suite nome=caminho (recebido: ${value})`);
@@ -124,8 +128,14 @@ function parseArgs(argv) {
 if (require.main === module) {
   const options = parseArgs(process.argv.slice(2));
   process.stdout.write(buildSummary(options));
-  const badge = options.badge && options.jacoco ? buildBadge(readJaCoCo(options.jacoco)) : null;
-  if (badge) fs.writeFileSync(options.badge, `${JSON.stringify(badge)}\n`);
+  const coverage = options.jacoco ? readJaCoCo(options.jacoco) : null;
+  for (const [file, metric] of [
+    [options.badge, "line"],
+    [options.badgeBranches, "branch"],
+  ]) {
+    const badge = file ? buildBadge(coverage, metric) : null;
+    if (badge) fs.writeFileSync(file, `${JSON.stringify(badge)}\n`);
+  }
 }
 
 module.exports = { parseArgs, readJUnit, readJaCoCo, buildSummary, buildBadge };

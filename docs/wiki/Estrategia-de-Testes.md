@@ -118,7 +118,7 @@ No Linux e no macOS, use `./gradlew`. Em CI o Playwright usa Chromium, 1 worker 
 | `Secret scan` | Nenhum segredo no código |
 | `Commit messages` | Conventional Commits |
 | `Validate linked issue and release type` | Issue vinculada e tipo de release |
-| `Backend format and tests` | Testes do backend e cobertura de linhas de pelo menos 80% (só roda quando o backend muda) |
+| `Backend format and tests` | Testes do backend e cobertura de pelo menos 90% de linhas e de ramos (só roda quando o backend muda) |
 | `Trivy container and dependency scans / Container images` | Sem `HIGH` ou `CRITICAL` |
 | `Semgrep SAST` | Sem achados do Semgrep |
 
@@ -178,11 +178,12 @@ O `Test report` roda logo após o merge em `main`, sem bloquear o deploy. Mais d
 
 | Item | Valor |
 | --- | --- |
-| Métrica do gate | Cobertura de **linhas** do backend (JaCoCo) |
-| Gate configurado | 80% de linhas (`jacocoTestCoverageVerification`) |
+| Métrica do gate | Cobertura de **linhas** e de **ramos** do backend (JaCoCo) |
+| Gate configurado | 90% de linhas e 90% de ramos (`jacocoTestCoverageVerification`) |
 | Backend, medido em 10/12/2026 | **96,4%** das linhas e **92,2%** dos ramos (641 testes no total) |
 | Meta da Unidade 1 | Pelo menos 70% |
-| Meta da Unidade 2 | Acima de 90% (o backend atende em linhas e em ramos; o gate ainda é de 80% de linhas) |
+| Meta da Unidade 2 | Acima de 90% (o backend atende em linhas e em ramos, e o gate impede que caia abaixo disso) |
+| Selos no README | Linhas e ramos do backend, atualizados a cada release |
 | Frontend, testes unitários | **100%** das linhas e **98,1%** dos ramos, mas só dos 7 módulos de regra pura que eles importam (dinheiro, validações, cookie de sessão, leitura de código, versão do app) |
 | Frontend, telas e componentes | **Não medido**: os outros 109 dos 116 arquivos de `frontend/src` só são exercitados pelo Playwright, e a medição do navegador não está configurada |
 
@@ -258,3 +259,4 @@ Quem altera comportamento escreve ou atualiza o teste no mesmo PR; PR sem teste 
 | 1.1 | 2026-11-17 | Gate de cobertura de linhas na CI, com piso de 80%. |
 | 2.0 | 2026-12-06 | Reescrita: objetivos, escopo, risco, segurança, ambientes, critérios, rastreabilidade, relatórios na pipeline, defeitos e limitações; números da v8.6.4. |
 | 2.1 | 2026-12-08 | Execução dos testes de carga em produção e link para o relatório. |
+| 2.2 | 2026-12-11 | Gate do backend em 90% de linhas e de ramos; selo de cobertura de ramos. |

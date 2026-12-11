@@ -92,3 +92,20 @@ test("o job de selos escreve so na branch badges, sem checkout, e o README usa e
   assert.ok(readme.includes("test-report.yml?branch=main&event=push"));
   assert.doesNotMatch(readme, /workflows\/(quality|security-scans)\.yml\/badge\.svg/);
 });
+
+test("o gate do backend exige 90% de linhas e de ramos", () => {
+  const gradle = read("backend/build.gradle");
+
+  for (const counter of ["LINE", "BRANCH"]) {
+    assert.match(gradle, new RegExp(`counter = '${counter}'\\s+value = 'COVEREDRATIO'\\s+minimum = 0\\.90`), counter);
+  }
+});
+
+test("o selo de ramos e gerado, anexado, publicado e exibido no README", () => {
+  const report = read(".github/workflows/test-report.yml");
+
+  assert.match(job(report, "backend"), /--badge-branches build\/coverage-backend-branches\.json/);
+  assert.match(job(release, "attach-test-report"), /coverage-backend-branches/);
+  assert.match(job(release, "publish-badges"), /coverage-backend-branches/);
+  assert.ok(read("README.md").includes("badges%2Fcoverage-backend-branches.json"));
+});
