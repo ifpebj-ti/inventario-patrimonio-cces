@@ -22,6 +22,9 @@ Eles registram decisões arquiteturais relevantes, incluindo contexto, decisao, 
 | `0008-grafana-publico-com-login.md` | Grafana público na internet com login obrigatório. | Accepted |
 | `0009-load-balancer-e-waf-da-oci.md` | Load Balancer e WAF da OCI na frente da aplicação. | Accepted |
 | `0010-gates-bloqueantes-de-semgrep-e-cobertura.md` | Gates bloqueantes de Semgrep e de cobertura de testes na CI. | Accepted |
+| `0013-alertas-com-alertmanager-e-discord.md` | Alertas com Prometheus, Alertmanager e Discord. | Accepted |
+| `0014-waf-em-modo-bloqueio.md` | WAF da OCI em modo bloqueio. | Accepted |
+| `0015-teste-de-carga-em-producao-com-excecao-temporaria.md` | Teste de carga em produção com exceção temporária de limite. | Accepted |
 
 ## Convencao
 

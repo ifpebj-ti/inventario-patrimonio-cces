@@ -3,6 +3,7 @@ package clp.inventory.model;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -36,9 +37,22 @@ public class Item {
 
   private String responsible;
 
-  @Column(name = "is_valid", nullable = false)
-  private boolean isValid = false;
+  /**
+   * Situação do item no inventário: PENDENTE (ainda não conferido), VALIDADO (encontrado e
+   * conferido) ou NAO_LOCALIZADO (conferido e não encontrado). O inventário só é finalizado sem
+   * itens PENDENTE.
+   */
+  public enum ValidationStatus {
+    PENDENTE,
+    VALIDADO,
+    NAO_LOCALIZADO
+  }
 
+  @Enumerated(EnumType.STRING)
+  @Column(name = "validation_status", nullable = false, length = 20)
+  private ValidationStatus validationStatus = ValidationStatus.PENDENTE;
+
+  // Quando o item foi conferido: validado ou marcado como não localizado.
   private LocalDateTime validatedAt;
 
   @ManyToOne
@@ -54,6 +68,10 @@ public class Item {
   @ManyToOne
   @JoinColumn(name = "id_found_room")
   private Room foundRoom;
+
+  // Sobe a cada mudança nas observações de um item existente; o cliente a devolve no If-Match.
+  @Column(name = "notes_version", nullable = false)
+  private long notesVersion;
 
   @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
   @JoinColumn(name = "id_item", nullable = false)
@@ -92,8 +110,13 @@ public class Item {
     return description;
   }
 
+  public ValidationStatus validationStatus() {
+    return validationStatus;
+  }
+
+  /** Verdadeiro só para VALIDADO; NAO_LOCALIZADO também foi conferido, mas não é "validado". */
   public boolean isValid() {
-    return isValid;
+    return validationStatus == ValidationStatus.VALIDADO;
   }
 
   public long price() {
@@ -126,8 +149,24 @@ public class Item {
     return qrCode;
   }
 
+  /** Visao somente leitura; para alterar use addObservation e clearObservations. */
   public List<Observation> observations() {
-    return observations;
+    return observations == null ? null : Collections.unmodifiableList(observations);
+  }
+
+  public long notesVersion() {
+    return notesVersion;
+  }
+
+  /** Marca que as observações mudaram; quem altera as de um item existente chama uma vez. */
+  public void bumpNotesVersion() {
+    notesVersion++;
+  }
+
+  public void clearObservations() {
+    if (observations != null) {
+      observations.clear();
+    }
   }
 
   public LocalDateTime validatedAt() {
@@ -177,8 +216,8 @@ public class Item {
     this.responsible = responsible;
   }
 
-  public void setValid(boolean valid) {
-    isValid = valid;
+  public void setValidationStatus(ValidationStatus validationStatus) {
+    this.validationStatus = validationStatus;
   }
 
   public void setValidatedAt(LocalDateTime validatedAt) {

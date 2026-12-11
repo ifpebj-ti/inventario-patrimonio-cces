@@ -1,5 +1,6 @@
 package clp.inventory.security;
 
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -61,17 +62,26 @@ public class SecurityConfig {
                   .permitAll();
               auth.anyRequest().authenticated();
             })
-        // TODO: Verificar se tem necessidade futuramente com os tipos de planos disponíveis.
-        // Bloco reservado para personalizar a resposta de acesso não autorizado (JSON em vez da
-        // página padrão):
-        // .exceptionHandling(handling -> handling
-        //         .authenticationEntryPoint((request, response, authException) -> {
-        //             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-        //             response.setContentType("application/json");
-        //             response.setHeader("WWW-Authenticate", "Bearer");
-        //             response.getWriter().write("{\"error\":\"Acesso não autorizado\"}");
-        //         })
-        // )
+        // Sem credencial, ou sem permissão, o Spring Security respondia pelo encaminhamento a
+        // /error (página "Whitelabel" ou JSON do framework). Aqui a resposta é RFC 7807 com texto
+        // fixo. Sem token o status continua 403, como sempre foi, para não mudar o contrato.
+        .exceptionHandling(
+            handling ->
+                handling
+                    .authenticationEntryPoint(
+                        (request, response, authException) ->
+                            ProblemResponses.write(
+                                response,
+                                HttpServletResponse.SC_FORBIDDEN,
+                                "Forbidden",
+                                "Acesso negado. Informe um token de sessão válido."))
+                    .accessDeniedHandler(
+                        (request, response, accessDeniedException) ->
+                            ProblemResponses.write(
+                                response,
+                                HttpServletResponse.SC_FORBIDDEN,
+                                "Forbidden",
+                                "Acesso negado.")))
         .addFilterBefore(securityFilter, BasicAuthenticationFilter.class);
 
     return http.build();

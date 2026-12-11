@@ -1,6 +1,6 @@
-# WAF da OCI ligado ao Load Balancer (ADR 0009). Comeca em DETECTION: as regras usam a acao CHECK, que so
-# registra no log e segue o processamento. Depois de alguns dias revisando os logs (falsos positivos), passe
-# waf_mode para BLOCK: as mesmas regras passam a devolver 403 com o CORS do front.
+# WAF da OCI ligado ao Load Balancer (ADR 0009). Em BLOCK (padrao, ADR 0014) as regras devolvem 403 com o CORS
+# do front e o limite por IP devolve 429. Em DETECTION as mesmas regras usam a acao CHECK, que so registra no log
+# e segue o processamento: serve para voltar atras ou validar regras novas (infra/scripts/waf-test.sh).
 #
 # As capacidades de protecao (regras OWASP) vem do catalogo da propria OCI, na versao mais recente, e nao
 # de chaves escritas aqui: o catalogo tem as regras colaborativas (com pesos e limite) e as individuais.
@@ -142,6 +142,12 @@ resource "oci_waf_web_app_firewall_policy" "main" {
       name        = "limite-geral-por-ip"
       type        = "REQUEST_RATE_LIMITING"
       action_name = local.waf_rate_action
+
+      # Excecao temporaria do teste de carga (ADR 0015): tira o IP SO do limite por taxa; as regras de
+      # protecao continuam valendo para ele. A condicao e sempre enviada porque o provedor trata null como
+      # "manter o valor atual"; sem excecao, isenta so 192.0.2.1 (reservado para documentacao, RFC 5737).
+      condition_language = "JMESPATH"
+      condition          = "!address_in(connection.source.address, [${join(", ", [for cidr in(length(var.waf_rate_limit_exempt_cidrs) > 0 ? var.waf_rate_limit_exempt_cidrs : ["192.0.2.1/32"]) : "'${cidr}'"])}])"
 
       configurations {
         period_in_seconds          = 60

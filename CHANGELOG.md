@@ -6,6 +6,232 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 ## [Unreleased]
 
+### Added
+
+- CI: workflow manual `Backfill container images`, que reconstrói no GHCR a imagem de uma tag publicada sem ela (as 12 tags listadas na Esteira de CI/CD). Não publica `latest`, não sobrescreve tag existente e passa pelos scans do Trivy.
+
+### Added
+
+- Testes (backend): a cobertura de ramos do JaCoCo sobe de 82,9% para 92,2% (linhas, 96,4%), com 52 testes novos para o parser de CSV, o login com Google, o filtro de sessão, o `JWTProvider`, os limitadores, os DTOs e a validação de cargos e setores. Nenhum código de produção foi alterado.
+- Testes (frontend): `npm run test:coverage` mede os testes unitários (100% das linhas e 98,1% dos ramos dos 7 módulos de regra pura que eles importam) e grava `coverage/lcov.info`. Telas e componentes, exercitados só pelo Playwright, seguem sem medição.
+
+### Documentation
+
+- Relatório dos testes de carga em produção (gráficos e alertas), requisito de desempenho RNF-11 e diagramas C4 com o Load Balancer e o WAF.
+- Documentação da Segunda Unidade revisada: modelo de dados, guias de execução, visão, concorrência, segurança e privacidade, manual, DAST, estratégia de testes, README e `.env.example`.
+- Guia de Segurança e Privacidade: seção "Troca da senha local" com o procedimento (`SYSTEM_ADMIN_PASSWORD` e reinício), o encerramento das sessões, as regras de tamanho, a decisão de não haver troca pela própria pessoa e os testes que provam cada comportamento.
+
+## [v8.8.7] - 2026-12-11
+
+### Changed
+
+- Ferramentas de build e CI: plugin Spotless 8.10.3 → 8.12.0, `docker/setup-qemu-action` 3 → 4.4.0 e `docker/login-action` 3 → 4.8.0 (SHAs fixados). O `google-java-format` fica fixo em 1.36.1: o padrão do Spotless 8.12.0 é mais novo e reformataria 21 arquivos Java sem relação com a atualização.
+
+## [v8.8.6] - 2026-12-10
+
+### Changed
+
+- Dependências (backend): Spring Boot 4.1.1 → 4.1.2, driver `postgresql` 42.7.13 → 42.7.14 e `java-jwt` 4.6.1 → 4.6.2. Os pins de segurança de Tomcat e Jackson saem do `build.gradle`: o Boot 4.1.2 já gerencia Tomcat 11.0.27 e Jackson 3.1.7 / 2.21.7, e o pin do Tomcat (11.0.26) passaria a rebaixar a versão. O pin do OpenTelemetry 1.67.0 continua, porque o Boot gerencia 1.62.0.
+- Ferramentas de build e CI: Gradle wrapper 8.14.6 → 9.9.3, `actions/setup-java` 4 → 6.3.0 e `hashicorp/setup-terraform` 3 → 4.0.1, com os SHAs fixados como no restante da esteira.
+
+## [v8.8.5] - 2026-12-08
+
+### Fixed
+
+- Edição de item (front): salvar deixava de funcionar e mostrava "Informe um valor válido, maior ou igual a zero." quando o valor não era mexido, porque a API devolve o preço formatado (`R$ 600,00`) e o campo de edição copiava esse texto, que não virava número. O campo agora abre com `600,00`; o valor é lido em `R$ 1.234,56`, `1234,56`, `1234.56` e `4.500`, e a tela de detalhe usa o mesmo formato (sem `NaN`). Ao salvar, o motivo que o servidor manda em `detail` nos `400` e `409` aparece como está: o código duplicado (FIN-12) deixa de cair na mensagem de "item validado ou inventário finalizado". Remove também um `console.log` do detalhe do item.
+
+## [v8.8.4] - 2026-12-08
+
+### Fixed
+
+- Segurança (FIN-19): o `404` × `403` deixa de revelar o que existe em outros setores. Em `GET`/`PUT`/`DELETE`/finalizar/reabrir de inventário, rotas de item (`GET`, validar, não localizado, observações, `PUT`, auditoria, etiquetas em PDF) e de sala, quem não é administrador recebe `403` com a mesma mensagem para o id de outro setor e para o id que não existe (antes `404` para o inexistente), então a varredura de ids sequenciais não mostra mais nada. A checagem de acesso à leitura vem antes das de gestão e operação, que mantêm as mensagens próprias. O administrador segue com `404`. Mudanças de contrato: `PUT /inventory/{id}` inexistente passa de `400` para `404` (administrador) e `POST /item/pdf` com algum id inexistente responde como id sem acesso, em vez de gerar o PDF só com os ids achados.
+
+## [v8.8.3] - 2026-12-08
+
+### Fixed
+
+- Erros padrão do framework (FIN-18): os erros que nascem antes do Spring MVC deixam de sair no formato do framework. O `401` do filtro de token (`Token inválido`, `Conta desativada`, `Sessão encerrada`), que saía como `{"error": "..."}` em ISO-8859-1 (o `á` chegava quebrado), e o `403` sem token ou sem permissão passam a `application/problem+json` em UTF-8 com texto fixo (`status`, `title`, `detail`), e o `401` mantém o `WWW-Authenticate`. O `/error` ganha um controlador próprio que responde sempre RFC 7807, qualquer que seja o `Accept`: some a página "Whitelabel Error Page" que o navegador recebia no `403` e o JSON `{timestamp, status, error, path}` que ecoava a rota. Os status não mudam (sem token continua `403`). Fica de fora a página `400` do Tomcat para URI muito longa: o Nginx recusa antes (limite de 8 KB) e trocar a página dele é configuração de infra.
+
+## [v8.8.2] - 2026-12-08
+
+### Fixed
+
+- API (FIN-15): `GET /item-audits` com `itemId` e `targetSectorId` ao mesmo tempo passa a dar `400` (antes o `itemId` vencia e o setor era ignorado em silêncio, mesmo sendo de um setor que a pessoa não vê). Cada filtro sozinho segue igual. Ficou registrado, com teste, que o cargo de Consulta lê a auditoria do próprio setor (serve também ao papel de auditor) e que listar usuários e usuários alocáveis ao gestor é por desenho.
+
+## [v8.8.1] - 2026-12-08
+
+### Fixed
+
+- Auditoria (FIN-14): os atos administrativos passam a deixar trilha. A nova tabela `im_admin_audit` (migration `17.0.xml`) registra, com autor, papel do autor, alvo e antes/depois, criar, editar, ativar, desativar e excluir setor; criar, editar (inclusive as permissões) e excluir cargo; criar, renomear e excluir sala; alocar, trocar o cargo e desalocar usuário (inclusive em lote); conceder e retirar o papel de administrador; ativar e desativar usuário. Essa trilha **não engole falha**: entra na transação do ato, então sem registro não há ato. `im_inventory_audit` passa a registrar também criar, editar, excluir e finalizar inventário e incluir, remover, limpar e importar itens. Ato que não muda nada (mesmo cargo, mesmo nome, ativar quem já está ativo) e ato recusado (`403`, `400`, `409`) não geram linha. As três trilhas ganham `actor_role` (`ADMIN` ou `MEMBER`): o administrador não pertence a um setor, então `id_actor_sector` continua nulo para ele e o papel é o que registra que foi um administrador (linhas antigas ficam sem papel). `ItemAuditDto` ganha o campo `actorRole`. Desvalidar o item (`VALIDATION_REVOKED`) e editar valor, descrição, responsável, código e sala (`UPDATE_ITEM`, com antes e depois) já tinham trilha. Login e logout ficam fora. Corrige também `POST /inventory/add-single-item`, que respondia o item criado com `id` `0`.
+
+## [v8.8.0] - 2026-12-08
+
+### Fixed
+
+- Observações do item (FIN-13): `PATCH /item/{id}/notes` deixa de dar `500` e de perder edição em silêncio quando duas pessoas salvam ao mesmo tempo. O item ganha `notesVersion` (migration `16.0.xml`), o `PATCH` **exige** o cabeçalho `If-Match` com a versão vista (ausente `428`, malformado `400`, desatualizada `409` sem gravar) e o item é travado durante a troca. A lista é validada (observação sem `content` ou com mais de 1000 caracteres e mais de 50 observações dão `400`), marcar como não localizado também sobe a versão, e falha de concorrência em qualquer endpoint vira `409`. O front envia a versão e, no `409`, recarrega o item, avisa e mostra a lista atual; a gaveta do item só grava observações quando elas mudaram. **Clientes que usam o `PATCH /notes` direto precisam passar a mandar o `If-Match`.**
+
+## [v8.7.2] - 2026-12-08
+
+### Fixed
+
+- Código do item (FIN-12): `PUT /item/{id}` com o código de outro item do inventário passa a dar `409` com a mensagem de código repetido (antes `500`), e a edição valida o código novo (obrigatório, até 30 caracteres, sem começar com `=`, `+`, `-` ou `@`). O cadastro avulso (`add-single-item`) apara os espaços das pontas do código, como a importação já fazia, então `DUP-CODE ` deixa de entrar ao lado de `DUP-CODE`. A caixa continua diferenciando.
+
+## [v8.7.1] - 2026-12-08
+
+### Fixed
+
+- Segurança (FIN-11): injeção de fórmula em planilha. A importação e o `validate-sheet` recusam, com erro na linha, código e sala que começam com `=`, `+`, `-` ou `@`; o cadastro avulso também. A exportação (`export-sheet` e o envio por e-mail) prefixa com `'` todo texto do usuário que começa assim (código, descrição, responsável, sala, sala encontrada e observação), o que cobre também dados já guardados.
+
+## [v8.7.0] - 2026-12-08
+
+### Added
+
+- Testes de carga com k6 em `tests/load/` (cenários smoke, baixa, média, limite, pico e estresse) e workflow que roda o smoke em stack efêmero.
+
+## [v8.6.6] - 2026-12-08
+
+### Fixed
+
+- Segurança (FIN-10): a API deixa de devolver texto de exceção de framework (nome de entidade do Hibernate no `400` do item avulso, mensagem do Spring Data no `500` de paginação) e de responder `500` com corpo vazio. Todo erro sai em RFC 7807 (`application/problem+json`); o erro inesperado vira `500` genérico com `occurrenceId`, o mesmo código do log, que passa a trazer só um resumo (classe, causa raiz, SQLSTATE, rota), sem SQL, constraint nem mensagem do banco. `GET /inventory/inventory-items` valida `page >= 0` e `1 <= pageSize <= 5000` (`400`). O modal de novo inventário mostra o `detail` e o código de ocorrência.
+
+## [v8.6.5] - 2026-12-08
+
+### Security
+
+- Alertas do Code Scanning tratados: sanitização do corpo do PR, OpenTelemetry 1.67.0 (CVE-2026-118259), `cookie` 0.7.2 (CVE-2024-47764) e cabeçalho `X-Powered-By` escondido no Nginx (exige `deploy-nginx.sh`). Justificativas dos demais no Guia de Segurança e Privacidade.
+- Produção: WAF em bloqueio, todo o acesso web pelo Load Balancer (VM sem 80/443 direto) e alertas no Discord.
+
+### Added
+
+- Documentação: link do protótipo, equipe, backlog e selo de cobertura no README; templates de issue para bug, melhoria e documentação; `CODEOWNERS`.
+
+### Fixed
+
+- README: o selo de cobertura mostrava "custom badge: domain is blocked", porque o shields.io bloqueia `github.com` em selos `endpoint`. Os JSON passam a ficar na branch `badges`, gravada pelo job `publish-badges` do `release.yml`, e o selo lê `raw.githubusercontent.com`.
+
+### Changed
+
+- README: selos de CI (`Test report` em push na `main`), Release, Deploy, Cobertura e DAST; saem Quality e Security scans, que só rodam em PR e apareciam como "no status". O `Test report` passa a rodar também em push na `main` (exceto mudanças só de documentação).
+- CI: o scan ativo do OWASP ZAP passa a reprovar a execução em regras de injeção e execução remota e roda nos PRs de backend (ADR 0012).
+- CHANGELOG: as entradas acumuladas desde a v8.3.0 foram distribuídas pelas versões publicadas.
+
+## [v8.6.4] - 2026-12-05
+
+### Security
+
+- Cookie de sessão com `Secure` em HTTPS; HSTS de 1 ano; CSP do frontend imposta (com as origens do Google Fonts liberadas); Swagger UI e `/v3/api-docs` restritos aos IPs de admin. As mudanças do Nginx exigem rodar `deploy-nginx.sh`.
+
+### Added
+
+- CI: resumo dos testes e da cobertura em cada execução, relatórios publicados como artefato mesmo quando passam e pacote `test-report-vX.Y.Z` anexado a cada GitHub Release (`test-report.yml`). Os testes de scripts passam a rodar também quando um `Dockerfile` muda.
+
+## [v8.6.3] - 2026-12-05
+
+### Fixed
+
+- CI: a release deixa de travar no build `arm64`. Os estágios de build das imagens rodam na arquitetura do runner (sem compilação sob QEMU), o frontend recebe o `sharp` da arquitetura de destino e o job de build tem limite de 60 minutos.
+
+## [v8.6.2] - 2026-12-05
+
+### Security
+
+- Dependências npm da raiz e do frontend atualizadas para eliminar os alertas altos e críticos do Dependabot (entre eles `proxy-addr`, `fast-uri`, `js-yaml`, `minimatch`); `next` 16.4.5.
+- Backend: id de usuário não numérico na credencial responde `401` em vez de `500`; a lista de observações do item não pode mais ser alterada por fora da entidade.
+
+## [v8.6.1] - 2026-12-01
+
+### Added
+
+- CI: OWASP ZAP (DAST) na esteira. O job `zap-baseline-production` do `release.yml` roda um scan passivo em produção depois do deploy (só se o deploy ocorreu; `deploy-production.js` passa a expor `deployed`), e o workflow `dast.yml` roda um scan ativo da API num stack efêmero, manual e semanal. Resultados vão para o Code Scanning (SARIF, conversor em `.github/scripts/zap/`) e para artifacts por 14 dias. Gate informativo; regras em `.zap/rules.tsv`. Documentação em `docs/wiki/DAST-com-OWASP-ZAP.md` e ADR 0011.
+
+### Fixed
+
+- Frontend: o escaneamento (câmera, campo manual e leitor USB/Bluetooth) descarta caracteres de controle e prefixos de leitor antes de procurar o item. Etiquetas que chegavam como `^[c<código>` (ESC + `c` na frente) ou `]Q1<código>` (identificador AIM) davam "não pertence a este inventário". Função `scanCodeCandidates` em `src/lib/scan-code.ts`, com testes unitários.
+
+## [v8.6.0] - 2026-11-21
+
+### Breaking Changes
+
+- Backend (FIN-09): item com histórico de validação (qualquer linha em `im_item_audit`: validou, desvalidou ou marcou como não localizado) não é mais excluído. `DELETE /inventory/delete-item` e `DELETE /inventory/{id}` respondem `409` com o motivo em vez de `500`. `DELETE /inventory/clear-items` passa a remover só os itens sem histórico, mantém os outros e responde `200` com `{ "removed", "kept", "message" }` (antes `204`). `POST /inventory/add-items` só recusa (`409`) enquanto houver item sem histórico, em vez de recusar qualquer inventário com itens, e a linha da planilha que repete o código de um item que ficou é recusada (`400`, "Código já consta no inventário"; a importação continua tudo ou nada). `POST /inventory/validate-sheet` com `inventoryId` aplica as mesmas regras.
+- Backend: os erros do Spring MVC e as `ResponseStatusException` passam a sair em RFC 7807 (`application/problem+json`, com o motivo em `detail`), por `spring.mvc.problemdetails.enabled=true`; antes o Spring Boot escondia o motivo e o cliente só via o status. Violação de chave estrangeira (`23503`) vira `409` no `ApiExceptionHandler`.
+
+### Fixed
+
+- Backend (FIN-09): excluir um item (ou limpar o inventário, ou excluir o inventário) com histórico de validação não responde mais `500` por violação da FK da auditoria: o serviço confere o histórico antes de tocar no banco e, se um item recebe validação no meio da exclusão, a resposta é `409`. A limpeza deixa de travar por causa de um único item validado.
+- Frontend: a página do inventário não bloqueia mais a importação só porque há itens (o servidor recusa com o motivo quando há itens sem conferência); a limpeza mostra quantos itens permaneceram e recarrega a lista; excluir um item com histórico mostra o motivo do servidor.
+
+## [v8.5.0] - 2026-11-21
+
+### Breaking Changes
+
+- Backend (FIN-08): o JWT de sessão passa de 24 h para 8 h e todo token traz `jti` e `ver` (versão de sessão da conta); token sem eles é recusado com `401`, então quem estava logado precisa entrar de novo uma vez após o deploy. Token encerrado responde `401` com `{ "error": "Sessão encerrada" }`. Desativar a conta passa a encerrar todas as sessões dela (reativar não devolve os tokens antigos), e trocar ou desligar `SYSTEM_ADMIN_PASSWORD` encerra as sessões da conta de sistema. Migration `15.0.xml` (`im_user.token_version` e `im_revoked_token`).
+
+### Added
+
+- Backend (FIN-08): `POST /auth/logout` encerra no servidor a sessão do token enviado (`204`), sem afetar os tokens de outros dispositivos da mesma conta. O `jti` fica numa denylist até o token expirar, e o `SecurityFilter` a consulta junto da checagem de conta desativada; os registros já expirados são apagados a cada logout. O prazo do token é `security.token.ttl` (padrão `PT8H`).
+- Frontend: "Sair" avisa o servidor (`POST /auth/logout`, melhor esforço) antes de apagar o cookie, e o cookie passa a durar 8 h, como o token.
+
+## [v8.4.0] - 2026-11-20
+
+### Breaking Changes
+
+- Backend (FIN-07): `POST /inventory/{id}/finalize` passa a exigir que o inventário tenha itens e nenhum `PENDENTE` (todo item validado ou marcado como não localizado), para o administrador também. Quando não pode, responde `422` com `{ "message": "...", "pendingItems": N }` (`pendingItems` `0` se não há itens); o `409` continua só para "já finalizado". Antes dava para finalizar com todos os itens pendentes ou sem itens. Isso fecha o caso realista da corrida validação × finalização (o operador não tem mais o que validar quando a finalização passa).
+- Backend: o item ganha `validationStatus` (`PENDENTE`, `VALIDADO`, `NAO_LOCALIZADO`) no `ItemDto`; `isValid` continua e é `true` só para `VALIDADO`. A migration `14.0.xml` troca a coluna `im_item.is_valid` por `validation_status` (quem estava validado vira `VALIDADO`, os demais `PENDENTE`). `PATCH /item/{id}/validate` com `isValid` falso também desfaz a marcação de não localizado (antes só desvalidava), e o `409` de item não validado passa a ser de item `PENDENTE`.
+
+### Added
+
+- Backend (FIN-07): `PATCH /item/{id}/not-found` marca um item pendente como não localizado, com motivo obrigatório (até 255 caracteres). Exige poder operar o inventário e inventário aberto; o motivo grava `MARKED_NOT_FOUND` na auditoria do item e vira uma observação. O item conta como conferido para finalizar, fica travado como o validado (só observações, não valida direto) e só o gestor o devolve a pendente.
+- Frontend: a página do item ganha "Marcar como não localizado" (com o motivo num diálogo) e o badge "Não localizado"; a tabela e o card de estatísticas mostram os três estados (verificados, não localizados e pendentes); a leitura de um item não localizado avisa que o gestor precisa desfazer a marcação; e o erro `422` da finalização mostra o motivo e a quantidade de pendentes em vez de "já foi finalizado".
+
+## [v8.3.6] - 2026-11-20
+
+### Breaking Changes
+
+- Backend (FIN-06): o valor monetário passa a ter uma leitura única (`Money.parseToCentavos`, em reais para centavos) usada pelo cadastro avulso, pela edição e pela planilha, e valor ausente ou malformado passa a ser recusado. `POST /inventory/add-single-item` recebe `price` como texto em reais (por exemplo `"4500,00"`), igual aos outros dois caminhos; antes era número em centavos, e o preço ausente virava 0. `PUT /item/{id}` responde `400` para preço ausente ou malformado, em vez de manter o preço antigo e responder `200`. Na planilha, a linha com valor em branco ou malformado é recusada na validação e na importação (antes virava 0), então a coluna "Valor" passa a ser obrigatória em todas as linhas.
+
+### Fixed
+
+- Backend (FIN-06): o preço deixa de mudar de escala conforme o endpoint (×100) e de ser lido de formas diferentes. Os três caminhos usam a mesma função, que aceita `1500`, `1500,50`, `1500.50`, `1.500`, `1.500,00` e `R$ 1.500,00` (inclusive o espaço não separável que a listagem gera, para o front poder devolver o texto que recebeu) e recusa sinal, letras, mais de duas casas decimais, mais de nove dígitos inteiros e o formato americano (`1,500.00`). O ponto seguido de três dígitos é milhar: `1.500` passa a valer R$ 1.500 (antes virava R$ 1,50). Antes, valores fora do formato eram ignorados em silêncio no PUT e viravam 0 na planilha, o sinal de menos era removido e um valor muito grande estourava o `long`.
+
+## [v8.3.5] - 2026-11-20
+
+### Breaking Changes
+
+- Backend (FIN-05): `POST /inventory/add-items` passa a ser tudo ou nada e deixa de responder `206`. A planilha inteira é validada antes de gravar (agora também código repetido na planilha e nome de sala com mais de 100 caracteres) e gravada numa transação só; com qualquer linha inválida responde `400` sem gravar nada, com `failedItems` apenas das linhas com erro, `successes` `0` e `totalProcessed` igual ao número dessas linhas. Antes as linhas válidas entravam e as demais voltavam em `failedItems`, e o inventário ficava meio importado. O front deixa de aceitar `206`.
+
+### Fixed
+
+- Backend (FIN-05): importações simultâneas do mesmo inventário passavam todas na conferência "não tem itens" e gravavam juntas, com código repetido. `POST /inventory/add-items` agora trava o inventário (`SELECT ... FOR UPDATE`) e confere dentro da transação, então a segunda importação recebe `409`. A migration `13.0.xml` cria o índice único `(id_inventory, code)` em `im_item` (o mesmo código continua valendo em inventários diferentes) e, se já houver código repetido no mesmo inventário, para com a lista a corrigir.
+- Backend: `POST /inventory/add-single-item` passa a responder `400` quando o código já existe no inventário; antes o segundo item com o mesmo código era gravado.
+
+## [v8.3.4] - 2026-11-20
+
+### Fixed
+
+- Backend (FIN-04): nome único de inventário, sala e setor deixa de depender só da conferência antes de gravar. Duas requisições simultâneas com o mesmo nome passavam na conferência: o inventário gravava duplicado (não havia índice) e sala e setor falhavam com erro genérico. A migration `12.0.xml` cria o índice único `(name, id_user)` em `im_inventory` e, se já houver nomes repetidos, para com a lista a corrigir. A violação da constraint de inventário, sala e setor passa a responder `400` com a mensagem de nome já existente.
+- Backend: `PUT /inventory/{id}` passa a responder `400` ao renomear para um nome que o responsável do inventário já usa; antes a duplicata era gravada. A conferência de nome de setor passa a usar o nome sem espaços nas pontas, o mesmo que é gravado.
+- Backend: o cadastro de sala pela importação da planilha e pelo item avulso (`findOrCreate`) usa `INSERT ... ON CONFLICT DO NOTHING` e relê a sala, então duas importações com a mesma sala no mesmo setor terminam com a mesma linha, sem falhar.
+
+## [v8.3.3] - 2026-11-20
+
+### Breaking Changes
+
+- Backend: `PUT /item/{id}` passa a responder `409` quando o inventário está finalizado ou o item está validado e o corpo muda código, descrição, responsável, valor ou sala (vale também para administrador); antes só o estado de validação era barrado depois do fechamento. Um `PUT` que não muda esses dados continua `200`, e as observações seguem livres. Para corrigir um item validado é preciso desvalidá-lo antes (gestor ou administrador).
+- Backend: desvalidar um item (`PATCH /item/{id}/validate` com `{ "isValid": false }`, ou `PUT` com `isValid` falso) passa a exigir administrador ou gestor do setor e inventário aberto; antes o operador desvalidava pelo `PUT`. O `PATCH` deixa de devolver `200` sem aplicar nada.
+
+### Added
+
+- Backend: `POST /inventory/{id}/reopen` (administrador ou gestor do setor) volta um inventário finalizado para `EM_ANDAMENTO` e limpa `completedAt`; é o caminho de correção depois do fechamento. `409` se o inventário não está finalizado.
+
+### Fixed
+
+- Backend (FIN-03 e parte da FIN-14): item validado ou de inventário finalizado só aceita observações. `PUT /item/{id}` recusa com `409` a mudança de código, descrição, responsável, valor ou sala nesses casos; antes só a mudança de `isValid` era barrada, e um gestor podia, por exemplo, trocar o valor de um bem de um inventário concluído sem deixar rastro.
+- Backend: a transição de validação passa a ter uma regra única, usada pelo `PATCH /item/{id}/validate` e pelo `PUT`: validar exige poder operar e inventário aberto; desvalidar exige gestão, inventário aberto e item validado. Desvalidar e alterar dados no mesmo `PUT` é `409`.
+- Backend: auditoria de toda mudança. A desvalidação grava `VALIDATION_REVOKED` em `im_item_audit`; cada edição de dados grava `UPDATE_ITEM` em `im_inventory_audit` com o antes e depois dos campos que mudaram; a reabertura grava `REOPEN_INVENTORY`. Migration `11.0.xml` adiciona `id_item` (sem FK) a `im_inventory_audit`, para a trilha de edição não impedir excluir o item.
+- Frontend: a página do item esconde "Editar item" quando o item está validado, e o salvar mostra mensagem por status (`403` e `409`) em vez do texto genérico.
+
+## [v8.3.2] - 2026-11-15
+
 ### Breaking Changes
 
 - Backend: `GET /item/export-sheet` e `POST /item/send-email-sheet` passam a exigir administrador ou gestor do setor do inventário (`MANAGE_SECTOR`). Consulta e Operador, que antes exportavam, recebem `403`; o front esconde os botões para eles. O envio só aceita destinatário de domínio permitido, e o `200` agora significa que o servidor de e-mail aceitou a mensagem (antes voltava antes do envio).
@@ -15,6 +241,11 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 - Backend (FIN-02): a planilha patrimonial, com responsável e valor de todos os bens, não sai mais para quem só pode ler nem para qualquer endereço. `send-email-sheet` valida o corpo (`@Email`, assunto sem quebra de linha, tamanhos), aceita só domínios de `EMAIL_SHEET_ALLOWED_DOMAINS` (padrão `ifpe.edu.br`, com subdomínios; `400` fora da lista), limita os envios por usuário (`EMAIL_SHEET_MAX_PER_WINDOW`, padrão 10 por `EMAIL_SHEET_WINDOW`, `1h`; `429` com `Retry-After`) e responde `502` se o envio falhar, em vez de engolir o erro.
 - Backend: migration `10.0.xml` cria `im_inventory_audit`; cada exportação e envio, inclusive os recusados (domínio, limite, falha), grava ator, setor do autor, inventário, destinatário e resultado. A tabela não tem FK de setor nem de inventário, para o histórico não impedir excluí-los.
 - Frontend: botões de exportar planilha e enviar por e-mail só aparecem para quem gerencia o inventário; o envio mostra mensagem por status (`400`, `403`, `429`, `502`) e confirma "Planilha enviada por e-mail" só depois do envio.
+
+## [v8.3.1] - 2026-11-15
+
+### Fixed
+
 - Backend: `POST /inventory/add-single-item` deixa de receber a entidade `Item` e passa a ler o DTO `NewItemRequest` (`code`, `name`, `description`, `price`, `locale`, `responsible`). Antes, um `id` no corpo fazia o Hibernate atualizar um item existente, e um gestor podia mover para o próprio inventário um item de outro setor (ou de um inventário concluído) e reescrever seus dados. Agora o item é sempre novo; `id`, `qrCode`, `isValid`, `validatedAt` e `divergent` do corpo são ignorados, e `code` ausente ou em branco retorna 400.
 - Backend: o 201 de `add-single-item` passa a devolver o `ItemDto` do item criado (com `id` e `qrCode`) em vez da entidade serializada.
 

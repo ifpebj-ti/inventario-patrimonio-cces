@@ -20,8 +20,7 @@ function listConf(dir) {
 function serverBlocks(text) {
   const blocks = [];
   const pattern = /(^|\n)\s*server\s*\{/g;
-  let match;
-  while ((match = pattern.exec(text)) !== null) {
+  while (pattern.exec(text) !== null) {
     let depth = 1;
     let i = pattern.lastIndex;
     while (i < text.length && depth > 0) {
@@ -71,7 +70,9 @@ test("sites never declare add_header (it would drop the inherited security heade
 test("common headers: HSTS with subdomains, nosniff, frame and referrer policy, all 'always'", () => {
   const text = stripComments(read("snippets", "headers-common.conf"));
 
-  assert.match(text, /Strict-Transport-Security "max-age=\d+; includeSubDomains" always;/);
+  const hsts = text.match(/Strict-Transport-Security "max-age=(\d+); includeSubDomains" always;/);
+  assert.ok(hsts, "HSTS ausente");
+  assert.ok(Number(hsts[1]) >= 31536000, "HSTS de producao deve valer por pelo menos 1 ano");
   assert.match(text, /X-Content-Type-Options "nosniff" always;/);
   assert.match(text, /X-Frame-Options "DENY" always;/);
   assert.match(text, /Referrer-Policy "[^"]+" always;/);
@@ -90,7 +91,8 @@ test("every add_header in the snippets uses 'always'", () => {
 
 test("frontend CSP blocks framing, plugins and base-uri hijacking and allows only Google sign-in", () => {
   const text = stripComments(read("snippets", "headers-front.conf"));
-  const csp = text.match(/Content-Security-Policy(?:-Report-Only)?\s+"([^"]+)"/);
+  assert.doesNotMatch(text, /Content-Security-Policy-Report-Only/, "a CSP deve ser imposta");
+  const csp = text.match(/add_header Content-Security-Policy\s+"([^"]+)"/);
 
   assert.ok(csp, "CSP ausente");
   const policy = csp[1];
@@ -103,6 +105,9 @@ test("frontend CSP blocks framing, plugins and base-uri hijacking and allows onl
     "upgrade-insecure-requests",
     "frame-src https://accounts.google.com/gsi/",
     "connect-src 'self' https://api.inventariumifpe.me https://accounts.google.com/gsi/",
+    // globals.css importa as fontes do Google Fonts: sem isto a CSP imposta quebra a tipografia.
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
   ]) {
     assert.ok(policy.includes(directive), `CSP sem: ${directive}`);
   }
@@ -318,8 +323,53 @@ test("generated files are examples only: real allowlist and upstreams are never 
   assert.deepEqual(examples.sort(), [
     "admin-allowlist.conf",
     "lb-allowlist.conf",
+    "load-test.conf",
     "real-ip.conf",
     "upstreams.conf",
   ]);
   assert.ok(!fs.existsSync(path.join(root, "generated")), "nao versione infra/nginx/app-vm/generated");
+});
+
+test("every external stylesheet imported by the frontend is allowed by the CSP", () => {
+  const css = fs.readFileSync(path.resolve(root, "../../../frontend/src/app/globals.css"), "utf8");
+  const policy = stripComments(read("snippets", "headers-front.conf"));
+  const imports = [...css.matchAll(/@import url\('(https:\/\/[^/']+)/g)].map((match) => match[1]);
+
+  assert.ok(imports.length > 0);
+  for (const origin of imports) {
+    assert.ok(policy.includes(origin), `CSP nao libera ${origin}`);
+  }
+});
+
+test("Swagger UI and the OpenAPI contract are restricted to the admin allowlist", () => {
+  const api = tlsServers.find(({ block }) => /server_name\s+api\.inventariumifpe\.me\s*;/.test(block));
+  const location = api.block.match(/location\s+~\s+\^\/\(swagger-ui\|v3\/api-docs\)\s*\{([^}]*)\}/);
+
+  assert.ok(location, "location do Swagger ausente");
+  assert.match(location[1], /include \/etc\/nginx\/inventarium\/generated\/admin-allowlist\.conf;/);
+  assert.match(location[1], /proxy_pass http:\/\/127\.0\.0\.1:8080;/);
+});
+
+test("the front hides X-Powered-By without discarding the server-level hidden headers of other vhosts", () => {
+  // Um proxy_hide_header dentro do location (via include) anula TODOS os definidos no server.
+  assert.doesNotMatch(stripComments(read("snippets", "proxy.conf")), /proxy_hide_header/);
+  assert.match(stripComments(read("sites-tls", "20-front.conf")), /proxy_hide_header\s+X-Powered-By;/);
+});
+
+test("the load test exemption only affects the general API limit and is empty by default", () => {
+  const hardening = stripComments(read("conf.d", "00-hardening.conf"));
+  assert.match(hardening, /include \/etc\/nginx\/inventarium\/generated\/load-test\.conf;/);
+  assert.match(hardening, /limit_req_zone \$api_limit_key zone=api_ip:/);
+  for (const zone of ["auth", "webhook", "grafana_login", "grafana"]) {
+    assert.ok(hardening.includes("limit_req_zone $binary_remote_addr zone=" + zone + ":"), zone);
+  }
+  const example = stripComments(read("generated.example", "load-test.conf"));
+  assert.match(example, /geo \$load_test_exempt \{\s*default 0;\s*\}/);
+  assert.match(example, /map \$load_test_exempt \$api_limit_key/);
+});
+
+test("the installer only accepts single addresses (/32) for the load test exemption", () => {
+  const script = fs.readFileSync(path.resolve(root, "../../scripts/app-vm/install-nginx-config.sh"), "utf8");
+  assert.match(script, /host_re=.*\/32/);
+  assert.match(script, /for cidr in \$\{LOAD_TEST_CIDRS:-\}; do\s*\n\s*\[\[ "\$cidr" =~ \$host_re \]\] \|\| die/);
 });

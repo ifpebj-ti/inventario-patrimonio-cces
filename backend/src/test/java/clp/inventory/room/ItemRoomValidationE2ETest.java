@@ -91,12 +91,24 @@ class ItemRoomValidationE2ETest {
     return saved.items().stream().filter(i -> i.code().equals(code)).findFirst().orElseThrow();
   }
 
+  /**
+   * Finaliza o inventário relendo-o do banco. O objeto devolvido por {@code inventory(...)} ainda
+   * guarda o item "novo" de {@code item(...)}; salvá-lo de novo gravaria o mesmo item duas vezes.
+   */
+  private void finish(Inventory inventory) {
+    Inventory stored = inventoryRepository.findById(inventory.id()).orElseThrow();
+    stored.finish(LocalDateTime.now());
+    inventoryRepository.save(stored);
+  }
+
   private HttpHeaders authHeaders(User user, MediaType contentType) {
     var headers = new HttpHeaders();
     headers.setContentType(contentType);
     headers.setBearerAuth(
         JWT.create()
             .withIssuer("inventory")
+            .withJWTId(java.util.UUID.randomUUID().toString())
+            .withClaim("ver", 0)
             .withSubject(String.valueOf(user.getId()))
             .withExpiresAt(Instant.now().plus(Duration.ofHours(1)))
             .sign(Algorithm.HMAC256(TEST_SECRET)));
@@ -274,7 +286,9 @@ class ItemRoomValidationE2ETest {
   void putThatMarksAsValid_followsTheSameRuleAndAudit() {
     Sector sector = sector();
     User operator = user(TestAccess.OPERATOR);
+    User manager = user(TestAccess.MANAGER);
     access.allocate(operator, sector);
+    access.allocate(manager, sector);
     Room r105 = room(sector, "Sala 105");
     Room r203 = room(sector, "Sala 203");
     Item item = item(inventory(user(TestAccess.ADMIN), sector), "I-1", r105);
@@ -291,9 +305,15 @@ class ItemRoomValidationE2ETest {
     assertThat(response.getBody().get("divergent")).isEqualTo(true);
     assertThat(audits(operator, item.id())).hasSize(1);
 
-    // Desmarcar limpa a sala encontrada.
+    // Desmarcar é ato de gestão: o operador não desvalida pelo PUT.
     body = putBody(item, false, null);
-    var cleared = call(operator, HttpMethod.PUT, "/item/" + item.id(), body, Map.class);
+    assertThat(
+            call(operator, HttpMethod.PUT, "/item/" + item.id(), body, String.class)
+                .getStatusCode())
+        .isEqualTo(HttpStatus.FORBIDDEN);
+
+    // O gestor desmarca, e isso limpa a sala encontrada.
+    var cleared = call(manager, HttpMethod.PUT, "/item/" + item.id(), body, Map.class);
     assertThat(cleared.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(cleared.getBody().get("isValid")).isEqualTo(false);
     assertThat(cleared.getBody().get("foundRoomId")).isNull();
@@ -368,8 +388,7 @@ class ItemRoomValidationE2ETest {
     Room r105 = room(sector, "Sala 105");
     Inventory inventory = inventory(user(TestAccess.ADMIN), sector);
     Item item = item(inventory, "I-1", r105);
-    inventory.finish(LocalDateTime.now());
-    inventoryRepository.save(inventory);
+    finish(inventory);
 
     assertThat(validateStatus(operator, item.id(), r105.id())).isEqualTo(HttpStatus.CONFLICT);
   }
@@ -440,6 +459,7 @@ class ItemRoomValidationE2ETest {
 
     Map<String, Object> body = new HashMap<>();
     body.put("code", "S-1");
+    body.put("price", "10,00");
     body.put("description", "Mesa");
     body.put("responsible", "Fulano");
     body.put("locale", "SALA 105");
@@ -513,12 +533,12 @@ class ItemRoomValidationE2ETest {
     Inventory mine = inventory(user(TestAccess.ADMIN), sector);
     Inventory finished = inventory(user(TestAccess.ADMIN), sector);
     Item inFinished = item(finished, "FIN-1", null);
-    finished.finish(LocalDateTime.now());
-    inventoryRepository.save(finished);
+    finish(finished);
 
     Map<String, Object> body = new HashMap<>();
     body.put("id", inFinished.id());
     body.put("code", "FIN-1");
+    body.put("price", "10,00");
     var response =
         call(
             manager,
@@ -541,6 +561,7 @@ class ItemRoomValidationE2ETest {
 
     Map<String, Object> body = new HashMap<>();
     body.put("code", "MA-1");
+    body.put("price", "10,00");
     body.put("description", "Mesa");
     body.put("qrCode", "QR-INJETADO");
     body.put("isValid", true);

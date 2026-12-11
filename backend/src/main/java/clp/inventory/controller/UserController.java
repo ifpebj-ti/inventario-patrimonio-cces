@@ -1,11 +1,13 @@
 package clp.inventory.controller;
 
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.dto.AllocateSectorDto;
 import clp.inventory.dto.SetAdministratorDto;
 import clp.inventory.dto.UserDto;
 import clp.inventory.model.User;
 import clp.inventory.service.SectorAllocationService;
 import clp.inventory.service.UserService;
+import clp.inventory.utils.UserIds;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -98,7 +100,7 @@ public class UserController {
       return ResponseEntity.ok(toDto(user));
     } catch (NoSuchElementException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
-    } catch (IllegalArgumentException e) {
+    } catch (InvalidInputException e) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
     }
   }
@@ -199,6 +201,6 @@ public class UserController {
   }
 
   private long actingUserId(HttpServletRequest request) {
-    return Long.parseLong(request.getAttribute("id_user").toString());
+    return UserIds.parse(request.getAttribute("id_user"));
   }
 }

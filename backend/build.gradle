@@ -2,22 +2,18 @@ plugins {
     id 'java'
     id 'org.springframework.boot' version '4.1.2'
     id 'io.spring.dependency-management' version '1.1.7'
-    id 'com.diffplug.spotless' version '8.10.3'
+    id 'com.diffplug.spotless' version '8.12.0'
     id 'jacoco'
 }
 
 group = 'clp'
 version = '0.0.1-SNAPSHOT'
 
-// Patches de segurança acima do que o Boot 4.1.1 gerencia. Cada pin sai quando o Boot passar a
-// gerenciar uma versão corrigida.
-// Tomcat 11.0.24 -> 11.0.26: CVE-2026-65182, CVE-2026-65905 e CVE-2026-68525.
-ext['tomcat.version'] = '11.0.26'
-// Jackson 3 (Boot gerencia 3.1.5): CVE-2026-68497, CVE-2026-89407, CVE-2026-89425,
-// CVE-2026-91776 e CVE-2026-91777.
-ext['jackson-bom.version'] = '3.1.7'
-// Jackson 2 (Boot gerencia 2.21.5; ainda usado pelo java-jwt): mesmos CVEs, corrigidos na 2.21.7.
-ext['jackson-2-bom.version'] = '2.21.7'
+// Patches de segurança acima do que o Boot 4.1.2 gerencia. Cada pin sai quando o Boot passar a
+// gerenciar uma versão corrigida. O Boot 4.1.2 já traz Tomcat 11.0.27 e Jackson 3.1.7 / 2.21.7,
+// então os pins de Tomcat e Jackson foram removidos (o do Tomcat passou a rebaixar a versão).
+// OpenTelemetry (Boot gerencia 1.62.0): CVE-2026-118259, corrigido na 1.67.0.
+ext['opentelemetry.version'] = '1.67.0'
 
 java {
     toolchain {
@@ -45,7 +41,7 @@ dependencies {
 
     implementation "org.springframework.boot:spring-boot-starter-security"
     // https://mvnrepository.com/artifact/com.auth0/java-jwt
-    implementation("com.auth0:java-jwt:4.6.1")
+    implementation("com.auth0:java-jwt:4.6.2")
 
     // Leitura de arquivos Excel (xlxs e xlsx)
     implementation 'org.apache.poi:poi:5.5.1'
@@ -69,7 +65,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-liquibase'
 
     developmentOnly 'org.springframework.boot:spring-boot-devtools'
-    runtimeOnly 'org.postgresql:postgresql:42.7.13'
+    runtimeOnly 'org.postgresql:postgresql:42.7.14'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     // No Boot 4 o TestRestTemplate saiu do starter-test e vive neste módulo.
     testImplementation 'org.springframework.boot:spring-boot-resttestclient'
@@ -124,6 +120,8 @@ tasks.named('check') {
 spotless {
     java {
         target 'src/**/*.java'
-        googleJavaFormat()
+        // Versão fixa: o padrão do Spotless 8.12.0 é mais novo e reformataria o código sem relação com a
+        // atualização do plugin.
+        googleJavaFormat('1.36.1')
     }
 }

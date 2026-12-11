@@ -1,5 +1,6 @@
 package clp.inventory.service;
 
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.model.Role;
 import clp.inventory.model.Sector;
 import clp.inventory.model.SectorAllocation;
@@ -8,6 +9,7 @@ import clp.inventory.repository.RoleRepository;
 import clp.inventory.repository.SectorAllocationRepository;
 import clp.inventory.repository.SectorRepository;
 import clp.inventory.repository.UserRepository;
+import clp.inventory.utils.AuditChanges;
 import java.util.HashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -26,18 +28,21 @@ public class SectorAllocationService {
   private final SectorRepository sectorRepository;
   private final RoleRepository roleRepository;
   private final AuthorizationService authorizationService;
+  private final AdminAuditService adminAuditService;
 
   public SectorAllocationService(
       SectorAllocationRepository sectorAllocationRepository,
       UserRepository userRepository,
       SectorRepository sectorRepository,
       RoleRepository roleRepository,
-      AuthorizationService authorizationService) {
+      AuthorizationService authorizationService,
+      AdminAuditService adminAuditService) {
     this.sectorAllocationRepository = sectorAllocationRepository;
     this.userRepository = userRepository;
     this.sectorRepository = sectorRepository;
     this.roleRepository = roleRepository;
     this.authorizationService = authorizationService;
+    this.adminAuditService = adminAuditService;
   }
 
   /**
@@ -53,14 +58,14 @@ public class SectorAllocationService {
             .findById(sectorId)
             .orElseThrow(() -> new NoSuchElementException("Sector not found with id: " + sectorId));
     if (roleId == null) {
-      throw new IllegalArgumentException("Selecione o cargo do usuário no setor.");
+      throw new InvalidInputException("Selecione o cargo do usuário no setor.");
     }
     Role role =
         roleRepository
             .findById(roleId)
-            .orElseThrow(() -> new IllegalArgumentException("Role not found with id: " + roleId));
+            .orElseThrow(() -> new InvalidInputException("Role not found with id: " + roleId));
     authorizationService.requireCanAllocate(actingUserId, sectorId, user, role);
-    upsert(user, sector, role);
+    upsert(user, sector, role, actingUserId);
     return user;
   }
 
@@ -78,25 +83,25 @@ public class SectorAllocationService {
             .findById(sectorId)
             .orElseThrow(() -> new NoSuchElementException("Sector not found with id: " + sectorId));
     if (userIds == null || userIds.isEmpty()) {
-      throw new IllegalArgumentException("Selecione ao menos um usuário.");
+      throw new InvalidInputException("Selecione ao menos um usuário.");
     }
     if (userIds.size() > MAX_BATCH) {
-      throw new IllegalArgumentException("Selecione no máximo " + MAX_BATCH + " usuários por vez.");
+      throw new InvalidInputException("Selecione no máximo " + MAX_BATCH + " usuários por vez.");
     }
     if (userIds.contains(null) || new HashSet<>(userIds).size() != userIds.size()) {
-      throw new IllegalArgumentException("A lista de usuários tem itens vazios ou repetidos.");
+      throw new InvalidInputException("A lista de usuários tem itens vazios ou repetidos.");
     }
     if (roleId == null) {
-      throw new IllegalArgumentException("Selecione o cargo dos usuários no setor.");
+      throw new InvalidInputException("Selecione o cargo dos usuários no setor.");
     }
     Role role =
         roleRepository
             .findById(roleId)
-            .orElseThrow(() -> new IllegalArgumentException("Role not found with id: " + roleId));
+            .orElseThrow(() -> new InvalidInputException("Role not found with id: " + roleId));
     for (Long userId : userIds) {
       User user = findAllocatableUser(userId);
       authorizationService.requireCanAllocate(actingUserId, sectorId, user, role);
-      upsert(user, sector, role);
+      upsert(user, sector, role, actingUserId);
     }
     return usersAllocatedToSector(sectorId);
   }
@@ -110,14 +115,34 @@ public class SectorAllocationService {
     return userRepository.findAssignableToSector(sectorId);
   }
 
-  private void upsert(User user, Sector sector, Role role) {
+  private void upsert(User user, Sector sector, Role role, long actingUserId) {
     Optional<SectorAllocation> existing =
         sectorAllocationRepository.findByUser_IdAndSector_Id(user.getId(), sector.id());
     if (existing.isPresent()) {
+      Role oldRole = existing.get().role();
       existing.get().setRole(role);
       sectorAllocationRepository.save(existing.get());
+      // Repetir o mesmo cargo não muda nada, então não gera registro.
+      if (oldRole == null || oldRole.id() != role.id()) {
+        adminAuditService.record(
+            actingUserId,
+            sector.id(),
+            AdminAuditService.ACTION_CHANGE_USER_ROLE,
+            AdminAuditService.TARGET_USER,
+            user.getId(),
+            new AuditChanges()
+                .text("role", oldRole == null ? null : oldRole.name(), role.name())
+                .build());
+      }
     } else {
       sectorAllocationRepository.save(new SectorAllocation(user, sector, role));
+      adminAuditService.record(
+          actingUserId,
+          sector.id(),
+          AdminAuditService.ACTION_ALLOCATE_USER,
+          AdminAuditService.TARGET_USER,
+          user.getId(),
+          new AuditChanges().text("role", null, role.name()).build());
     }
   }
 
@@ -129,7 +154,20 @@ public class SectorAllocationService {
       throw new NoSuchElementException("Sector not found with id: " + sectorId);
     }
     authorizationService.requireCanAllocate(actingUserId, sectorId, user, null);
+    Optional<SectorAllocation> existing =
+        sectorAllocationRepository.findByUser_IdAndSector_Id(userId, sectorId);
     sectorAllocationRepository.deleteByUser_IdAndSector_Id(userId, sectorId);
+    // Desalocar quem não estava alocado não muda nada, então não gera registro.
+    if (existing.isPresent()) {
+      Role oldRole = existing.get().role();
+      adminAuditService.record(
+          actingUserId,
+          sectorId,
+          AdminAuditService.ACTION_DEALLOCATE_USER,
+          AdminAuditService.TARGET_USER,
+          userId,
+          new AuditChanges().text("role", oldRole == null ? null : oldRole.name(), null).build());
+    }
     return user;
   }
 

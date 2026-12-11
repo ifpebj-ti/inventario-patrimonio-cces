@@ -5,7 +5,14 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,
-  reporter: 'list',
+  // Na CI gera tambem o HTML navegavel e o JUnit, usados no resumo e no pacote da release.
+  reporter: process.env.CI
+    ? [
+        ['list'],
+        ['html', { outputFolder: 'playwright-report', open: 'never' }],
+        ['junit', { outputFile: 'test-reports/e2e.xml' }],
+      ]
+    : 'list',
   outputDir: '.next/test-results',
   use: {
     baseURL: 'http://127.0.0.1:3100',

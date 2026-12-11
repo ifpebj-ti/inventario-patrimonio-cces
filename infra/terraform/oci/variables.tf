@@ -237,7 +237,7 @@ variable "lb_min_mbps" {
 variable "lb_max_mbps" {
   description = "Banda maxima do Load Balancer flexivel, em Mbps. Acima da faixa minima a banda e cobrada."
   type        = number
-  default     = 10
+  default     = 100
 
   validation {
     condition     = var.lb_max_mbps >= var.lb_min_mbps
@@ -280,13 +280,24 @@ variable "lb_bootstrap_certificate_name" {
 }
 
 variable "waf_mode" {
-  description = "Modo do WAF: DETECTION so registra (acao CHECK) e BLOCK bloqueia (403). Comece em DETECTION, revise os logs e so entao passe para BLOCK."
+  description = "Modo do WAF: BLOCK bloqueia (403, e 429 no limite por IP) e DETECTION so registra (acao CHECK). O padrao e BLOCK (ADR 0014); use DETECTION para voltar atras sem destruir nada ou para validar regras novas."
   type        = string
-  default     = "DETECTION"
+  default     = "BLOCK"
 
   validation {
     condition     = contains(["DETECTION", "BLOCK"], var.waf_mode)
     error_message = "waf_mode deve ser DETECTION ou BLOCK."
+  }
+}
+
+variable "waf_rate_limit_exempt_cidrs" {
+  description = "Enderecos (/32) fora do limite por IP do WAF, somente durante um teste de carga (ADR 0015). Vazio em operacao normal. As regras de protecao continuam valendo."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for cidr in var.waf_rate_limit_exempt_cidrs : can(regex("^[0-9]{1,3}(\\.[0-9]{1,3}){3}/32$", cidr))])
+    error_message = "waf_rate_limit_exempt_cidrs aceita somente enderecos unicos, terminados em /32."
   }
 }
 
