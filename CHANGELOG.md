@@ -25,6 +25,17 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 - Documentação da Segunda Unidade revisada: modelo de dados, guias de execução, visão, concorrência, segurança e privacidade, manual, DAST, estratégia de testes, README e `.env.example`.
 - Guia de Segurança e Privacidade: seção "Troca da senha local" com o procedimento (`SYSTEM_ADMIN_PASSWORD` e reinício), o encerramento das sessões, as regras de tamanho, a decisão de não haver troca pela própria pessoa e os testes que provam cada comportamento.
 
+## [v8.8.13] - 2026-12-11
+
+### Added
+
+- README: selo com o número de alertas altos e críticos abertos no code scanning, atualizado a cada release.
+- Wiki: página [Evidências da Segunda Unidade](docs/wiki/Evidencias-UN02.md).
+
+### Documentation
+
+- Situação dos requisitos conferida no código, seções de pipeline e pontos manuais da Esteira de CI/CD atualizadas, e prazo de 7 dias para os PRs do Dependabot e nome de branch com o número da issue no guia de contribuição.
+
 ## [v8.8.12] - 2026-12-11
 
 ### Changed

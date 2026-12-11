@@ -5,7 +5,7 @@ Obrigado por contribuir. Este arquivo resume o fluxo de trabalho; os detalhes fi
 ## Fluxo resumido
 
 1. **Abra uma issue** pelo template `Tarefa`, com contexto, objetivo, escopo e critérios de aceite.
-2. **Crie uma branch curta a partir da `main`** atualizada, com prefixo de contexto: `feat/`, `fix/`, `docs/`, `ci/`, `infra/` ou `hotfix/` (só para correção urgente).
+2. **Crie uma branch curta a partir da `main`** atualizada, com prefixo de contexto: `feat/`, `fix/`, `docs/`, `ci/`, `infra/` ou `hotfix/` (só para correção urgente). Inclua o número da issue no nome, como `feat/issue-123-filtro-por-sala`.
 3. **Faça commits no padrão Conventional Commits**: `tipo(escopo opcional): mensagem curta no imperativo`. Os tipos aceitos estão em [docs/contributing.md](docs/contributing.md#commits). O Husky valida a mensagem localmente e o Commitlint valida de novo no PR.
 4. **Rode as validações locais** antes de abrir o PR (veja abaixo).
 5. **Abra o pull request para a `main`**, preencha o template, referencie exatamente uma issue com `Closes #número` e marque exatamente um tipo de release (`patch`, `minor`, `major` ou `sem release`).
@@ -21,6 +21,13 @@ npm install             # instala as ferramentas da raiz e os hooks do Husky
 npm run secretlint
 npm run lint:web
 npm run test:github
+```
+
+Frontend:
+
+```bash
+cd frontend
+npm run test:coverage:all   # testes unitários e de tela, com o gate de cobertura
 ```
 
 Backend, com Java 21:
@@ -40,6 +47,10 @@ Um PR está pronto para revisão quando:
 - [ ] o Semgrep, o Trivy e o Secretlint passam, sem segredos nem credenciais no diff;
 - [ ] a documentação afetada foi atualizada (README, wiki e ADR, se houve decisão arquitetural);
 - [ ] a pessoa revisora consegue entender o que mudou e por quê.
+
+## Dependências
+
+Os PRs do Dependabot devem ser mergeados, substituídos ou fechados com justificativa em até **7 dias**. Quem mergear registra a atualização no `CHANGELOG.md`.
 
 ## Decisões de arquitetura
 

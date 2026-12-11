@@ -151,7 +151,7 @@ Os checks de backend, frontend e ZAP só executam quando a área deles muda; nos
 | RNF-09 Observabilidade e operação | `NoiseFilteringSpanPredicateTest` | `observability-compose.test.js`, `alloy-compose.test.js`, `nginx-config.test.js` |
 | RNF-10 Usabilidade em campo | — | `responsive.spec.ts` (sem rolagem horizontal em telas pequenas) |
 
-A coluna "frontend" também reúne os testes de scripts, que ficam em `.github/scripts`. Os requisitos estão em [Requisitos do Sistema](./Requisitos-do-Sistema), cuja tabela de status está parcialmente desatualizada: a rastreabilidade acima vale por conter nomes de testes que existem.
+A coluna "frontend" também reúne os testes de scripts, que ficam em `.github/scripts`. Os requisitos e a situação de cada um estão em [Requisitos do Sistema](./Requisitos-do-Sistema).
 
 ## 10. Relatórios de teste na pipeline
 

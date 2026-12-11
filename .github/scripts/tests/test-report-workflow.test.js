@@ -130,3 +130,14 @@ test("os selos do frontend sao gerados, publicados e exibidos no README", () => 
 test("lint, formatacao e testes bloqueiam o PR", () => {
   assert.doesNotMatch(read(".github/workflows/quality.yml"), /continue-on-error:\s*true/);
 });
+
+test("o selo de vulnerabilidades conta alertas altos e criticos do code scanning", () => {
+  const badges = job(release, "publish-badges");
+
+  assert.match(badges, /security-events: read/);
+  assert.match(badges, /code-scanning\/alerts\?state=open/);
+  assert.match(badges, /security_severity_level == "high"/);
+  assert.match(badges, /security_severity_level == "critical"/);
+  assert.match(badges, /put security-alerts\.json/);
+  assert.ok(read("README.md").includes("badges%2Fsecurity-alerts.json"));
+});

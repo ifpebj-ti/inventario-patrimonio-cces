@@ -55,7 +55,7 @@ Esta página consolida os requisitos do Inventarium a partir das issues, da docu
 
 **Como** usuário em campo, **quero** ler o código de barras de um patrimônio pela câmera ou por leitor compatível, **para** localizar o item rapidamente e registrar sua conferência sem digitação manual.
 
-**Situação:** Planejado.
+**Situação:** Implementado. Câmera, leitor que se comporta como teclado e busca manual; a câmera física é conferida manualmente.
 
 **Critérios de aceite:**
 
@@ -70,7 +70,7 @@ Esta página consolida os requisitos do Inventarium a partir das issues, da docu
 
 **Como** responsável por um inventário, **quero** marcar itens como conferidos e acompanhar pendências, **para** saber o andamento do levantamento patrimonial.
 
-**Situação:** Implementado parcialmente.
+**Situação:** Implementado parcialmente. A conferência e a validação parcial entre setores existem; falta o fluxo para confirmar ou rejeitar a pendência.
 
 **Critérios de aceite:**
 
@@ -95,7 +95,7 @@ Esta página consolida os requisitos do Inventarium a partir das issues, da docu
 
 **Como** administrador, **quero** administrar organizações, setores, perfis e permissões, **para** estruturar o acesso institucional ao sistema.
 
-**Situação:** Implementado parcialmente.
+**Situação:** Implementado parcialmente. Setores, perfis, permissões, salas e alocação de usuários existem; não há cadastro de organizações nem hierarquia de setores.
 
 **Critérios de aceite:**
 
@@ -108,7 +108,7 @@ Esta página consolida os requisitos do Inventarium a partir das issues, da docu
 
 **Como** gestor de setor, **quero** que inventários e itens sejam protegidos por setor e permissões, **para** impedir acesso indevido e resolver conferências entre setores.
 
-**Situação:** Planejado.
+**Situação:** Implementado parcialmente. Inventários e itens são protegidos por setor e permissão; falta confirmar ou rejeitar a pendência entre setores.
 
 **Critérios de aceite:**
 
@@ -121,7 +121,7 @@ Esta página consolida os requisitos do Inventarium a partir das issues, da docu
 
 **Como** gestor ou auditor autorizado, **quero** consultar quem tombou, validou ou registrou uma pendência para cada patrimônio e em qual momento, **para** manter rastreabilidade e prestar contas sobre o levantamento patrimonial.
 
-**Situação:** Planejado.
+**Situação:** Implementado parcialmente. Os eventos de auditoria são gravados e consultados por item ou por setor; faltam os filtros por inventário, usuário, período e tipo de evento.
 
 **Critérios de aceite:**
 
@@ -139,13 +139,13 @@ Esta página consolida os requisitos do Inventarium a partir das issues, da docu
 | RNF-01 | Arquitetura web | Frontend em Next.js, API REST em Spring Boot e PostgreSQL devem compor a solução. | Implementado |
 | RNF-02 | Evolução segura do banco | Todo schema deve ser criado ou alterado por changesets Liquibase revisáveis. | Implementado |
 | RNF-03 | Segurança de autenticação | Rotas protegidas devem exigir JWT válido; o backend deve validar o ID token Google. | Implementado |
-| RNF-04 | Segurança de autorização | O backend deve validar ownership; a evolução deve validar também setor e perfil. | Parcialmente implementado |
+| RNF-04 | Segurança de autorização | O backend deve validar ownership; a evolução deve validar também setor e perfil. | Implementado |
 | RNF-05 | Proteção de segredos | Credenciais não podem ser versionadas; ambientes devem usar variáveis protegidas. | Implementado |
 | RNF-06 | Qualidade contínua e segurança | PRs para `main` devem executar validação de commits, Secretlint, lint do frontend, formatação e testes existentes do backend, Semgrep e scans Trivy aplicáveis. Achados de Semgrep e Trivy devem ser publicados em SARIF na aba Security → Code scanning. | Implementado |
 | RNF-07 | Rastreabilidade | Cada entrega deve ser associável a issue, branch, PR, tag e release quando aplicável. | Implementado |
 | RNF-08 | Entrega reprodutível | Imagens de produção devem usar tag de release imutável e permitir rollback para versão anterior. | Implementado operacionalmente |
-| RNF-09 | Observabilidade e operação | Deploy, smoke test, backup, logs e alertas devem possuir procedimento documentado; automação completa é evolução futura. | Planejado |
-| RNF-10 | Usabilidade em campo | A leitura de código deve ter retorno claro, alternativa manual e funcionamento em navegadores móveis compatíveis. | Planejado |
+| RNF-09 | Observabilidade e operação | Deploy, smoke test, backup, logs e alertas devem possuir procedimento documentado; automação completa é evolução futura. | Implementado |
+| RNF-10 | Usabilidade em campo | A leitura de código deve ter retorno claro, alternativa manual e funcionamento em navegadores móveis compatíveis. | Implementado |
 | RNF-11 | Desempenho sob carga | Nas operações de leitura, p95 das respostas atendidas abaixo de 1,5 s e falhas abaixo de 1% até 15 req/s; acima dos limites de borda, o excesso recebe 429 sem erros 5xx. Verificado no [Relatório de Testes de Carga](./Relatorio-de-Testes-de-Carga). | Atendido em 2026-12-08 |
 
 ## Fora de Escopo

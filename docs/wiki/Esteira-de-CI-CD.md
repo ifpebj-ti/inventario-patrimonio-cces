@@ -132,6 +132,7 @@ Relatórios brutos não devem ser commitados a cada execução. Eles são dados 
 | **Cobertura do backend (linhas)** | Arquivo `coverage-backend.json` da branch `badges` | A cada release, com a cobertura de linhas do JaCoCo |
 | **Cobertura do backend (ramos)** | Arquivo `coverage-backend-branches.json` da branch `badges` | A cada release, com a cobertura de ramos do JaCoCo |
 | **Cobertura do frontend (linhas e ramos)** | Arquivos `coverage-frontend.json` e `coverage-frontend-branches.json` da branch `badges` | A cada release, com a cobertura de unitários e telas |
+| **Vulnerabilidades** | Arquivo `security-alerts.json` da branch `badges`: alertas altos e críticos abertos no code scanning | A cada release |
 | **DAST** | Último scan ativo do OWASP ZAP agendado na `main` | Toda segunda-feira |
 
 **Por que há uma branch `badges`.** O shields.io bloqueia `github.com` e `api.github.com` como origem de um selo `endpoint` (o erro é *custom badge: domain is blocked*), mas aceita `raw.githubusercontent.com`. Por isso o job `publish-badges` do `release.yml` grava os arquivos JSON na branch `badges`, pela API de conteúdo do GitHub, sem checkout e sem executar código do repositório. A branch não é protegida pelo ruleset da `main` e guarda só os arquivos dos selos. O job valida o formato dos valores de cobertura lidos do artefato antes de gravar.
@@ -203,22 +204,22 @@ Doze tags foram publicadas sem imagem no GHCR (`v0.1.0`, `v0.2.1`, `v1.0.0`, `v2
 - Ao final confere as duas imagens com `docker buildx imagetools inspect` e troca, na GitHub Release, a frase "Não há imagem no GHCR para esta tag." por "Imagem reconstruída em AAAA-MM-DD a partir desta tag".
 - A imagem é reconstruída hoje, com as camadas-base de hoje: não é byte a byte a de quando a tag foi criada. O rótulo `org.opencontainers.image.description` registra a data da reconstrução.
 
-## Direção Desejada
-
-A esteira ainda não faz deploy automático de ambiente nem rollback operacional completo. O desenho abaixo mostra a direção desejada sem dizer que tudo isso já existe.
+## Do merge à produção
 
 ```mermaid
 flowchart TD
     pr["PR para main"]
-    quality["Quality + testes de backend"]
-    scans["Semgrep + Trivy + Code Scanning"]
+    quality["Quality: lint, testes e cobertura"]
+    scans["Semgrep, Trivy, CodeQL e ZAP"]
     merge["Merge em main"]
-    release["Release versionada"]
+    release["Release versionada e imagens no GHCR"]
     deployProd["Deploy por webhook do Portainer<br/>+ smoke test"]
-    monitor["Logs, métricas, alertas e rollback<br/>futuro"]
+    monitor["Métricas, logs, traces e alertas<br/>Grafana e Discord"]
 
     pr --> quality --> scans --> merge --> release --> deployProd --> monitor
 ```
+
+O `Test report` roda em paralelo ao deploy e não o bloqueia, de propósito: os mesmos testes já são obrigatórios no PR, e a branch precisa estar atualizada com a `main` para o merge.
 
 ## Pontos Ainda Manuais
 
@@ -226,10 +227,10 @@ flowchart TD
 | --- | --- |
 | Deploy em VM | O job `deploy-production` aciona o webhook do Portainer a cada release. A release publica cada imagem como `vX.Y.Z` e `latest`; a stack usa `latest` e o webhook não recebe parâmetros. Sem o secret `PORTAINER_STACK_WEBHOOK_URL` ele é ignorado e o deploy segue manual. |
 | Evidência de ambiente | O mesmo job faz um smoke test (`/actuator/health` da API e a página inicial) por até 5 minutos; ele não prova qual versão subiu. |
-| Cobertura de testes | O job do backend executa o gate de 90% de cobertura de linhas e de ramos (`jacocoTestCoverageVerification`) e publica o relatório do JaCoCo como artefato `backend-coverage-report`. O frontend mede a cobertura de unitários e telas, com piso de 84% de linhas e 74% de ramos que sobe até 90%. Detalhes em [Estratégia de Testes](./Estrategia-de-Testes). |
-| Observabilidade | Logs, métricas, alertas e dashboards ainda não estão fechados como artefato de infraestrutura. |
-| Rollback operacional | O rollback deve usar a troca para uma tag versionada anterior, mas o procedimento operacional ainda precisa ser consolidado. |
-| Vulnerabilidades abertas | A evidência vem das abas Security/Dependabot e Security/Code scanning do GitHub, não apenas dos arquivos versionados. |
+| Rollback | Manual, no Portainer, trocando `IMAGE_TAG` para a versão anterior. O procedimento está em [Deploy em Produção na OCI](./Deploy-em-Producao-OCI); ele não reverte migrações do banco. |
+| Changelog | Escrito na própria PR (veja a seção acima). |
+| Prazo do Dependabot | Os PRs do bot devem ser tratados em até 7 dias. |
+| Vulnerabilidades abertas | O selo do README conta os alertas altos e críticos do code scanning; os do Dependabot são conferidos em Security → Dependabot. |
 
 ## Histórico
 
