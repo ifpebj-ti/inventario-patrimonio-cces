@@ -25,6 +25,12 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 - Documentação da Segunda Unidade revisada: modelo de dados, guias de execução, visão, concorrência, segurança e privacidade, manual, DAST, estratégia de testes, README e `.env.example`.
 - Guia de Segurança e Privacidade: seção "Troca da senha local" com o procedimento (`SYSTEM_ADMIN_PASSWORD` e reinício), o encerramento das sessões, as regras de tamanho, a decisão de não haver troca pela própria pessoa e os testes que provam cada comportamento.
 
+## [v8.8.12] - 2026-12-11
+
+### Changed
+
+- Dependências (frontend), PR #341 do Dependabot: Next.js e `eslint-config-next` 16.4.5 → 16.5.0, React 19.3.0 → 19.3.1, axios 1.20.0 → 1.22.0, `@tanstack/react-query` 5.102.8 → 5.108.4, react-hook-form 7.87.0 → 7.92.0, Playwright 1.64.0 → 1.65.2 e demais atualizações menores do grupo.
+
 ## [v8.8.11] - 2026-12-11
 
 ### Added
