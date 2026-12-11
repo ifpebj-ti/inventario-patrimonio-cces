@@ -126,3 +126,7 @@ test("os selos do frontend sao gerados, publicados e exibidos no README", () => 
     assert.ok(readme.includes(`badges%2F${name}`), name);
   }
 });
+
+test("lint, formatacao e testes bloqueiam o PR", () => {
+  assert.doesNotMatch(read(".github/workflows/quality.yml"), /continue-on-error:\s*true/);
+});
