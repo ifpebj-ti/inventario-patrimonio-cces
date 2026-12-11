@@ -1,10 +1,69 @@
-# As metricas chegam por remote write (Alloy da VM da aplicacao); aqui so o proprio Prometheus e
-# scrapeado, para acompanhar a saude dele.
+# As metricas da aplicacao e dos servidores chegam por remote write (Alloy de cada VM). Aqui o Prometheus
+# tambem le (scrape) os componentes da propria stack e testa a URL publica via blackbox_exporter, alem de
+# avaliar as regras de alerta e enviar os disparos ao Alertmanager (rede interna do compose, sem porta publicada).
 global:
   scrape_interval: 30s
   evaluation_interval: 30s
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
 
 scrape_configs:
   - job_name: prometheus
     static_configs:
       - targets: ["localhost:9090"]
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["alertmanager:9093"]
+
+  - job_name: loki
+    static_configs:
+      - targets: ["loki:3100"]
+
+  - job_name: blackbox-exporter
+    static_configs:
+      - targets: ["blackbox:9115"]
+
+  # Testes externos da URL publica (passam por DNS, LB/WAF, Nginx e backend, como um usuario). O rotulo vm=app
+  # diz onde o servico roda, para o filtro por VM dos dashboards e dos alertas.
+  - job_name: blackbox-http
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - https://inventariumifpe.me/
+          - https://grafana.inventariumifpe.me/api/health
+        labels:
+          vm: app
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  # O health da API precisa devolver {"status":"UP"}, nao so um 200.
+  - job_name: blackbox-api-health
+    metrics_path: /probe
+    params:
+      module: [http_api_up]
+    static_configs:
+      - targets:
+          - https://api.inventariumifpe.me/actuator/health
+        labels:
+          vm: app
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115

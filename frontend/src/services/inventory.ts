@@ -106,7 +106,8 @@ export const addItemsBySheet = async (data: File, inventoryId: number) => {
     const response = await api.post('/inventory/add-items', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     })
-    if (response.status !== 201 && response.status !== 206) {
+    // A importação é tudo ou nada: o servidor só responde 201 quando a planilha inteira entrou.
+    if (response.status !== 201) {
       throw new SpreadsheetRequestError(
         'O servidor não confirmou a importação. Confira o inventário.',
       )
@@ -119,10 +120,7 @@ export const addItemsBySheet = async (data: File, inventoryId: number) => {
         report,
       )
     }
-    if (
-      (response.status === 201 && report.failures > 0) ||
-      (response.status === 206 && report.failures === 0)
-    ) {
+    if (report.failures > 0) {
       throw new SpreadsheetRequestError(
         'Resposta de importação inconsistente. Confira o inventário.',
         report.errors,
@@ -186,12 +184,29 @@ export const validateSpreadsheetData = async (
   return readValidationResponse(response.status, response.data)
 }
 
-// Limpa todos os itens do inventário de uma vez só
-export const clearInventoryItemsRequest = async (inventoryId: number) => {
+export type ClearItemsResult = {
+  removed: number
+  kept: number
+  message: string
+}
+
+// Remove os itens sem histórico. Os que já foram validados, desvalidados ou marcados como não
+// localizados permanecem (o servidor diz quantos) e a lista precisa ser recarregada.
+export const clearInventoryItemsRequest = async (
+  inventoryId: number,
+): Promise<ClearItemsResult> => {
   const response = await api.delete('/inventory/clear-items', {
     params: {
       inventoryId,
     },
   })
-  return response.data
+  const data = response.data
+  return {
+    removed: typeof data?.removed === 'number' ? data.removed : 0,
+    kept: typeof data?.kept === 'number' ? data.kept : 0,
+    message:
+      typeof data?.message === 'string'
+        ? data.message
+        : 'Itens sem conferência removidos do inventário.',
+  }
 }

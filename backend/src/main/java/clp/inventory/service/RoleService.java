@@ -1,5 +1,6 @@
 package clp.inventory.service;
 
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.dto.RoleDto;
 import clp.inventory.dto.RoleRequest;
 import clp.inventory.model.Permission;
@@ -7,10 +8,12 @@ import clp.inventory.model.Role;
 import clp.inventory.repository.PermissionRepository;
 import clp.inventory.repository.RoleRepository;
 import clp.inventory.repository.SectorAllocationRepository;
+import clp.inventory.utils.AuditChanges;
 import java.util.HashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -31,16 +34,19 @@ public class RoleService {
   private final PermissionRepository permissionRepository;
   private final SectorAllocationRepository sectorAllocationRepository;
   private final AuthorizationService authorizationService;
+  private final AdminAuditService adminAuditService;
 
   public RoleService(
       RoleRepository roleRepository,
       PermissionRepository permissionRepository,
       SectorAllocationRepository sectorAllocationRepository,
-      AuthorizationService authorizationService) {
+      AuthorizationService authorizationService,
+      AdminAuditService adminAuditService) {
     this.roleRepository = roleRepository;
     this.permissionRepository = permissionRepository;
     this.sectorAllocationRepository = sectorAllocationRepository;
     this.authorizationService = authorizationService;
+    this.adminAuditService = adminAuditService;
   }
 
   @Transactional(readOnly = true)
@@ -61,11 +67,23 @@ public class RoleService {
     String name = validName(request);
     String description = validDescription(request);
     if (roleRepository.existsByName(name)) {
-      throw new IllegalArgumentException("Já existe um cargo com o nome '" + name + "'.");
+      throw new InvalidInputException("Já existe um cargo com o nome '" + name + "'.");
     }
     Role role = new Role(name, description);
     role.setPermissions(resolvePermissions(request));
-    return toDto(roleRepository.save(role));
+    Role saved = roleRepository.save(role);
+    adminAuditService.record(
+        actingUserId,
+        null,
+        AdminAuditService.ACTION_CREATE_ROLE,
+        AdminAuditService.TARGET_ROLE,
+        saved.id(),
+        new AuditChanges()
+            .text("name", null, saved.name())
+            .text("description", null, saved.description())
+            .plain("permissions", "[]", permissionNames(saved))
+            .build());
+    return toDto(saved);
   }
 
   @Transactional
@@ -75,12 +93,39 @@ public class RoleService {
     String name = validName(request);
     String description = validDescription(request);
     if (roleRepository.existsByNameAndIdNot(name, id)) {
-      throw new IllegalArgumentException("Já existe um cargo com o nome '" + name + "'.");
+      throw new InvalidInputException("Já existe um cargo com o nome '" + name + "'.");
     }
+    String oldName = role.name();
+    String oldDescription = role.description();
+    String oldPermissions = permissionNames(role);
     role.setName(name);
     role.setDescription(description);
     role.setPermissions(resolvePermissions(request));
-    return toDto(roleRepository.save(role));
+    Role saved = roleRepository.save(role);
+    // As permissões de um cargo valem na hora para todas as alocações dele: é o ato mais sensível.
+    String changes =
+        new AuditChanges()
+            .text("name", oldName, saved.name())
+            .text("description", oldDescription, saved.description())
+            .plain("permissions", oldPermissions, permissionNames(saved))
+            .build();
+    if (changes != null) {
+      adminAuditService.record(
+          actingUserId,
+          null,
+          AdminAuditService.ACTION_UPDATE_ROLE,
+          AdminAuditService.TARGET_ROLE,
+          id,
+          changes);
+    }
+    return toDto(saved);
+  }
+
+  private static String permissionNames(Role role) {
+    return role.permissions().stream()
+        .map(Permission::name)
+        .sorted()
+        .collect(Collectors.joining(", ", "[", "]"));
   }
 
   /**
@@ -102,6 +147,13 @@ public class RoleService {
           HttpStatus.CONFLICT, "O cargo possui permissões; remova-as antes de excluí-lo.");
     }
     roleRepository.delete(role);
+    adminAuditService.record(
+        actingUserId,
+        null,
+        AdminAuditService.ACTION_DELETE_ROLE,
+        AdminAuditService.TARGET_ROLE,
+        id,
+        new AuditChanges().text("name", role.name(), null).build());
   }
 
   private RoleDto toDto(Role role) {
@@ -120,12 +172,11 @@ public class RoleService {
 
   private String validName(RoleRequest request) {
     if (request == null || request.name() == null || request.name().trim().isEmpty()) {
-      throw new IllegalArgumentException("Informe o nome do cargo.");
+      throw new InvalidInputException("Informe o nome do cargo.");
     }
     String name = request.name().trim();
     if (name.length() > MAX_NAME) {
-      throw new IllegalArgumentException(
-          "O nome do cargo pode ter até " + MAX_NAME + " caracteres.");
+      throw new InvalidInputException("O nome do cargo pode ter até " + MAX_NAME + " caracteres.");
     }
     return name;
   }
@@ -133,7 +184,7 @@ public class RoleService {
   private String validDescription(RoleRequest request) {
     String description = request.description() == null ? null : request.description().trim();
     if (description != null && description.length() > MAX_DESCRIPTION) {
-      throw new IllegalArgumentException(
+      throw new InvalidInputException(
           "A descrição do cargo pode ter até " + MAX_DESCRIPTION + " caracteres.");
     }
     return description == null || description.isEmpty() ? null : description;
@@ -143,7 +194,7 @@ public class RoleService {
     Set<Long> ids = request.permissionIds() == null ? Set.of() : request.permissionIds();
     List<Permission> found = permissionRepository.findAllById(ids);
     if (found.size() != ids.size()) {
-      throw new IllegalArgumentException("Alguma das permissões informadas não existe.");
+      throw new InvalidInputException("Alguma das permissões informadas não existe.");
     }
     Set<Permission> permissions = new HashSet<>(found);
     // As permissões de gestão incluem a Consulta (quem altera precisa enxergar): ela entra junto,

@@ -67,6 +67,10 @@ Preencha o `.env` antes de subir a aplicação.
 | `TEST_MANAGER_PASSWORD` | Nao | Backend | Senha da conta de teste `teste.gestor` (permissão Gerenciar Setor). Mesmas regras. Em produção, o gestor de teste vê nome e e-mail dos usuários ativos no modal de alocar. |
 | `FORWARD_HEADERS_STRATEGY` | Nao | Backend | `none` (padrão local) ou `native`. Use `native` somente atrás do Nginx, que deve sobrescrever o `X-Forwarded-For`; é o padrão do compose de produção. O limite de tentativas de login não depende disso: o limite por IP é do Nginx e o do backend é por usuário. |
 | `AUTH_LOGIN_USER_MAX_FAILURES`, `AUTH_LOGIN_WINDOW`, `AUTH_LOGIN_BLOCK_DURATION` | Nao | Backend | Limites do login por senha, por usuário. Padrao: 5 falhas, janela e bloqueio de `15m`. O compose de produção os repassa. O limite por IP é do Nginx (`infra/nginx`). |
+| `EMAIL_SHEET_ALLOWED_DOMAINS`, `EMAIL_SHEET_MAX_PER_WINDOW`, `EMAIL_SHEET_WINDOW` | Nao | Backend | Envio da planilha por e-mail: domínios aceitos como destinatário (vírgula; vale o domínio e os subdomínios) e limite de envios por usuário por janela. Padrao: `ifpe.edu.br`, 10 envios por `1h`. O contador é em memória (zera ao reiniciar). |
+| `BACKEND_MANAGEMENT_PORT` | Não | Compose local | Porta no host (loopback) para health e métricas. Padrão: `8081`. |
+| `TRACING_EXPORT_ENABLED`, `TRACING_OTLP_ENDPOINT`, `TRACING_SAMPLING_PROBABILITY` | Não | Backend | Envio de traces. Desligado por padrão; em produção `true` com o endereço OTLP do Tempo. Amostragem padrão `1.0`. |
+| `SWAGGER_ENABLED` | Não | Backend | Liga o contrato OpenAPI e o Swagger UI. Padrão `true` (em produção o Nginx restringe aos IPs de administração). Os arquivos Compose não a repassam. |
 | `IMAGE_TAG` | Nao | Compose de produção | Tag das imagens do GHCR. Padrao: `latest` (última release). Para rollback, use `vX.Y.Z`. |
 | `CORS_ALLOWED_ORIGINS` | Nao | Compose de produção | Origens (separadas por vírgula) autorizadas a chamar a API pelo navegador. Padrao no compose de produção: `https://inventariumifpe.me`; em desenvolvimento: `http://localhost:3000`. `*` é recusado na inicialização do backend. |
 
@@ -80,13 +84,14 @@ openssl rand -hex 32
 
 ## Deploy em Produção na OCI
 
-O passo a passo do go-live (domínio, DNS, Terraform, Nginx com TLS, Portainer, backup e restauração), a operação do dia a dia e a solução de problemas estão em [Deploy em Produção na OCI](./Deploy-em-Produção-OCI) (arquivo `docs/wiki/Deploy-em-Producao-OCI.md`).
+O passo a passo do go-live (domínio, DNS, Terraform, Nginx com TLS, Portainer, backup e restauração), a operação do dia a dia e a solução de problemas estão em [Deploy em Produção na OCI](./Deploy-em-Producao-OCI) (arquivo `docs/wiki/Deploy-em-Producao-OCI.md`).
 
 ## Imagens Publicadas No GHCR
 
 A pipeline pública imagens no GitHub Container Registry, mas não injeta secrets de runtime dentro das imagens. Esse comportamento e intencional:
 
 - frontend: `NEXT_PUBLIC_GOOGLE_CLIENT_ID` e `NEXT_PUBLIC_API_URL` são argumentos de build, porque o Next.js inclui variáveis `NEXT_PUBLIC_*` no bundle do navegador. No GitHub Actions, esses valores podem vir de repository variables; o Google Client ID também pode vir de GitHub Secrets, embora não seja um segredo real depois que chega ao browser. A pipeline falha se esses valores não estiverem configurados;
+- versão exibida no sistema: a imagem do frontend recebe `NEXT_PUBLIC_APP_VERSION` (a tag da release, por exemplo `v7.3.0`, vinda de `version_tag` no workflow de build) e a mostra no rodapé do menu lateral, visível depois do login. Em build local ou sem tag o rótulo é `dev`. Como é variável `NEXT_PUBLIC_*`, o valor é público e só muda com uma nova imagem; a fonte é sempre a tag Git, então não há número de versão para manter à mão.
 - backend: `SECURITY_TOKEN_SECRET`, credenciais do banco, credenciais de e-mail e configuracoes Spring são variáveis de runtime e devem ficar na stack, no Compose, no Portainer ou no mecanismo de secrets da VM;
 - uma troca de imagem não deve exigir redigitar secrets quando a stack reutiliza as mesmas variáveis salvas.
 
@@ -95,7 +100,7 @@ Cada tag de release do GHCR é uma imagem multi-arquitetura, com variantes `linu
 Em produção usa-se o `docker-compose.production.yml`, que não constrói nada: ele puxa `ghcr.io/ifpebj-ti/inventarium-back` e `inventarium-front` na tag `IMAGE_TAG` (padrão `latest`). Ele também:
 
 - fixa o nome do projeto (`inventarium`) e do volume do banco (`inventarium_postgres-data`), para que mudar o diretório ou recriar a stack no Portainer não aponte para um volume novo e vazio;
-- publica as portas do backend e do frontend apenas em `127.0.0.1`; quem atende a internet é o Nginx do host;
+- publica as portas do backend e do frontend apenas em `127.0.0.1`; quem recebe a internet é o Load Balancer com WAF da OCI, que encaminha ao Nginx do host (a VM não aceita acesso web direto);
 - não publica a porta do Postgres.
 
 Configure a stack da VM ou o `.env` protegido (permissão `0600`) com:
@@ -397,33 +402,55 @@ jdbc:postgresql://postgres:5432/inventory_management
 
 Nao use `localhost` para conexao entre containers. `localhost` dentro do backend aponta para o próprio container do backend.
 
-## Ambiente Local e Produção
+## Produção com Docker Compose
 
-No ambiente local, o Compose pode buildar as imagens:
-
-```bash
-docker compose up --build
-```
-
-Em uma VM de produção, o esperado e que as imagens ja tenham sido publicadas em um registry, como o GHCR. Nesse caso, a VM deve apenas baixar e executar:
+Produção usa o `docker-compose.production.yml`, que só baixa imagens do GHCR. Na OCI ele é a stack do Portainer; o passo a passo completo está em [Deploy em Produção na OCI](./Deploy-em-Producao-OCI). Em outra máquina, com o `.env` preenchido:
 
 ```bash
-docker compose pull
-docker compose up -d
+docker compose -f docker-compose.production.yml --env-file .env pull
+docker compose -f docker-compose.production.yml --env-file .env up -d
 ```
 
-Exemplo de `.env` em VM usando GHCR:
+Use HTTPS na frente, não publique o Postgres, restrinja as portas de entrada e guarde os segredos fora do repositório.
 
-```env
-BACKEND_IMAGE=ghcr.io/ifpebj-ti/inventarium-back:v0.1.0
-FRONTEND_IMAGE=ghcr.io/ifpebj-ti/inventarium-front:v0.1.0
-NEXT_PUBLIC_API_URL=https://api.exemplo.edu.br
+### Como fazer o deploy
+
+O merge de um PR do tipo `patch`, `minor` ou `major` na `main` cria a release, publica as imagens e aciona o webhook do Portainer, que recria os containers (o sistema fica fora do ar por alguns segundos). PRs `sem release` não alteram produção. Mudanças em `infra/nginx` e nos scripts da VM **não** saem pela release: use `infra/scripts/deploy-nginx.sh`.
+
+### Como popular o ambiente
+
+| O que | Como |
+| --- | --- |
+| Esquema, permissões e cargos iniciais | Automático: o Liquibase roda na subida do backend |
+| Primeiro administrador | Defina `SYSTEM_ADMIN_PASSWORD` (12 caracteres ou mais) e entre com usuário e senha |
+| Setores, salas e pessoas | Pela interface, como administrador (veja o Manual de Uso) |
+| Itens | Importação de CSV dentro do inventário |
+| Dados de demonstração | Defina uma das `TEST_*_PASSWORD`: são criados o *Setor de Testes* e um inventário de exemplo. Deixe vazias em produção depois de usar |
+
+### Como verificar se está funcionando
+
+```bash
+curl -s https://api.inventariumifpe.me/actuator/health      # esperado: status UP
+curl -sI https://inventariumifpe.me | head -1               # esperado: 200
+sudo docker ps                                              # na VM: containers healthy
 ```
 
-Em produção:
+No Grafana, o painel *Borda e Alertas* mostra os testes externos e os alertas ativos.
 
-- Use HTTPS.
-- Nao exponha o Postgres publicamente.
-- Restrinja portas de entrada na VM.
-- Guarde secrets fora do repositório.
-- Use imagens versionadas publicadas pela release.
+### Como ver logs, métricas e traces
+
+| O que | Onde |
+| --- | --- |
+| Backend, frontend e banco | Portainer, `sudo docker logs inventarium-back --tail 100` ou o painel *Infraestrutura* do Grafana |
+| Cada requisição HTTP | *Access log do Nginx*, no painel *Borda e Alertas*. O backend não registra requisições bem-sucedidas |
+| Métricas | Painéis *Backend*, *Infraestrutura* e *Borda e Alertas* |
+| Traces | Grafana, *Explore* com a fonte Tempo |
+
+### Como reiniciar e fazer rollback
+
+- **Reiniciar um serviço:** no Portainer, ou na VM com `sudo docker restart inventarium-back` (ou `inventarium-front`).
+- **Mudou uma variável:** edite a stack no Portainer e atualize-a; os containers são recriados.
+- **Rollback:** fixe `IMAGE_TAG` em uma versão anterior (`vX.Y.Z`) e atualize a stack baixando as imagens de novo. Migrações do banco **não** são desfeitas.
+- **Restaurar o banco, trocar certificado ou segredos:** veja o runbook.
+
+Problemas comuns de produção: seção 5 do [Deploy em Produção na OCI](./Deploy-em-Producao-OCI).

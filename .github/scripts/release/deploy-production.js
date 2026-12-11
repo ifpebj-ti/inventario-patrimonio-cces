@@ -1,6 +1,8 @@
 // Aciona o webhook da stack no Portainer depois de uma release e confere se a aplicação respondeu.
 // A URL do webhook é um segredo: nunca é impressa nem entra em mensagens de erro.
 
+const fs = require("node:fs");
+
 const DEFAULT_ATTEMPTS = 30;
 const DEFAULT_INTERVAL_MS = 10_000;
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -67,6 +69,13 @@ async function deploy(env, fetchImpl = fetch, options = {}) {
   return { deployed: true };
 }
 
+// Expõe `deployed=true|false` para os jobs seguintes (ex.: o scan ZAP só roda se houve deploy de fato).
+function writeOutput(env, name, value) {
+  if (env.GITHUB_OUTPUT) {
+    fs.appendFileSync(env.GITHUB_OUTPUT, `${name}=${value}\n`);
+  }
+}
+
 function requireValue(env, name) {
   const value = env[name];
   if (!value) {
@@ -76,10 +85,12 @@ function requireValue(env, name) {
 }
 
 if (require.main === module) {
-  deploy(process.env).catch((error) => {
-    console.error(error.message);
-    process.exit(1);
-  });
+  deploy(process.env)
+    .then(({ deployed }) => writeOutput(process.env, "deployed", String(deployed)))
+    .catch((error) => {
+      console.error(error.message);
+      process.exit(1);
+    });
 }
 
-module.exports = { triggerWebhook, waitForHealthy, deploy };
+module.exports = { triggerWebhook, waitForHealthy, deploy, writeOutput };

@@ -107,7 +107,7 @@ Boas praticas:
 
 O workflow `Security scans` usa Semgrep para SAST e Trivy para scan de secrets, dependências e imagens. Os dois produzem relatórios SARIF enviados para Security → Code scanning; os arquivos também ficam como artifacts temporários da execução para consulta detalhada.
 
-Vulnerabilidades `HIGH` ou `CRITICAL` detectadas pelo Trivy, ou falhas de execução do scan, devem bloquear a pipeline. O Semgrep está inicialmente em baseline para permitir a triagem dos achados existentes; depois dessa triagem, ele também deve bloquear pull requests com achados confirmados.
+Vulnerabilidades `HIGH` ou `CRITICAL` detectadas pelo Trivy, ou falhas de execução do scan, devem bloquear a pipeline. O Semgrep também bloqueia pull requests: qualquer achado reprova o check `Semgrep SAST`. Falsos positivos comprovados são suprimidos com `nosemgrep` e uma justificativa escrita na linha acima.
 
 Não versione relatórios brutos de scan na `main`: eles são evidências de execução, podem ser volumosos e podem expor detalhes sensíveis. Use a aba Code Scanning e os artifacts da execução; uma branch de auditoria separada só deve ser criada se houver exigência formal de retenção versionada.
 
@@ -123,7 +123,7 @@ Boas praticas para execução e operação:
 - usar tags versionadas anteriores para rollback;
 - acompanhar logs sem registrar segredos.
 
-O guia operacional completo está em [Guia de Execução, Configuração e Operação](./Guia-de-Execução-Configuração-e-Operação).
+O guia operacional completo está em [Guia de Execução, Configuração e Operação](./Guia-de-Execucao-Configuracao-e-Operacao).
 
 ## Checks Esperados
 
@@ -160,7 +160,7 @@ Nem todo PR altera todas as partes do monorepo. Rode pelo menos os checks relaci
 
 ## Modelagem de Ameaças
 
-A modelagem STRIDE fica em [Modelagem de Ameaças](./Modelagem-de-Ameaças).
+A modelagem STRIDE fica em [Modelagem de Ameaças](./Modelagem-de-Ameacas).
 
 Atualize a modelagem quando houver:
 
@@ -238,3 +238,27 @@ Antes do merge, revise:
 | Versão | Data | Descrição |
 | --- | --- | --- |
 | 1.0 | 2026-09-15 | Criação do guia de desenvolvimento seguro com resumo do fluxo de versionamento e release. |
+
+## Manutenção de dependências e do Code Quality
+
+Meta da segunda unidade: Maintainability e Reliability do GitHub Code Quality acima de Good e nenhum alerta alto ou crítico no Dependabot.
+
+O que foi feito:
+
+- Dependências transitivas atualizadas pelos lockfiles (`npm update` e `npm audit fix`, sem `--force`).
+- `overrides` em `frontend/package.json`: `@typescript-eslint/typescript-estree@6` passa a usar `minimatch` 9.0.7 ou superior, porque fixa a versão vulnerável 9.0.3.
+- Conversão do id do usuário concentrada em `clp.inventory.utils.UserIds`. Use esse helper em vez de `Long.parseLong`.
+- `Item.observations()` devolve visão somente leitura; para limpar use `clearObservations()`.
+
+Como conferir:
+
+```bash
+npm audit                      # raiz
+npm --prefix frontend audit
+gh api "repos/ifpebj-ti/inventario-patrimonio-cces/dependabot/alerts?state=open&severity=high,critical"
+gh api repos/ifpebj-ti/inventario-patrimonio-cces/code-quality/findings
+```
+
+Os alertas e achados do GitHub só são recalculados depois do merge em `main`; o Code Quality também roda semanalmente.
+
+Limitações: restam alertas moderados e baixos presos a `@rocketseat/eslint-config` e `nookies`, que exigem troca ou upgrade com quebra de compatibilidade.

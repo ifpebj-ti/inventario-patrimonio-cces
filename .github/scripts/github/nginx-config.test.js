@@ -20,8 +20,7 @@ function listConf(dir) {
 function serverBlocks(text) {
   const blocks = [];
   const pattern = /(^|\n)\s*server\s*\{/g;
-  let match;
-  while ((match = pattern.exec(text)) !== null) {
+  while (pattern.exec(text) !== null) {
     let depth = 1;
     let i = pattern.lastIndex;
     while (i < text.length && depth > 0) {
@@ -71,7 +70,9 @@ test("sites never declare add_header (it would drop the inherited security heade
 test("common headers: HSTS with subdomains, nosniff, frame and referrer policy, all 'always'", () => {
   const text = stripComments(read("snippets", "headers-common.conf"));
 
-  assert.match(text, /Strict-Transport-Security "max-age=\d+; includeSubDomains" always;/);
+  const hsts = text.match(/Strict-Transport-Security "max-age=(\d+); includeSubDomains" always;/);
+  assert.ok(hsts, "HSTS ausente");
+  assert.ok(Number(hsts[1]) >= 31536000, "HSTS de producao deve valer por pelo menos 1 ano");
   assert.match(text, /X-Content-Type-Options "nosniff" always;/);
   assert.match(text, /X-Frame-Options "DENY" always;/);
   assert.match(text, /Referrer-Policy "[^"]+" always;/);
@@ -90,7 +91,8 @@ test("every add_header in the snippets uses 'always'", () => {
 
 test("frontend CSP blocks framing, plugins and base-uri hijacking and allows only Google sign-in", () => {
   const text = stripComments(read("snippets", "headers-front.conf"));
-  const csp = text.match(/Content-Security-Policy(?:-Report-Only)?\s+"([^"]+)"/);
+  assert.doesNotMatch(text, /Content-Security-Policy-Report-Only/, "a CSP deve ser imposta");
+  const csp = text.match(/add_header Content-Security-Policy\s+"([^"]+)"/);
 
   assert.ok(csp, "CSP ausente");
   const policy = csp[1];
@@ -103,6 +105,9 @@ test("frontend CSP blocks framing, plugins and base-uri hijacking and allows onl
     "upgrade-insecure-requests",
     "frame-src https://accounts.google.com/gsi/",
     "connect-src 'self' https://api.inventariumifpe.me https://accounts.google.com/gsi/",
+    // globals.css importa as fontes do Google Fonts: sem isto a CSP imposta quebra a tipografia.
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
   ]) {
     assert.ok(policy.includes(directive), `CSP sem: ${directive}`);
   }
@@ -179,16 +184,92 @@ test("proxy sets X-Forwarded-For from the peer address instead of appending the 
 
   assert.match(text, /proxy_set_header X-Forwarded-For \$remote_addr;/);
   assert.doesNotMatch(text, /proxy_add_x_forwarded_for/);
-  assert.match(text, /proxy_set_header X-Forwarded-Proto \$scheme;/);
+  assert.match(text, /proxy_set_header X-Forwarded-Proto \$forwarded_proto;/);
 });
 
-test("Portainer and Grafana are restricted to admin IPs; only the stack webhook is public (POST only)", () => {
+test("the forwarded scheme comes from the listening port, never from a client header", () => {
+  const hardening = stripComments(read("conf.d", "00-hardening.conf"));
+  const proxy = stripComments(read("snippets", "proxy.conf"));
+  const map = hardening.match(/map\s+\$server_port\s+\$forwarded_proto\s*\{([^}]*)\}/);
+
+  assert.ok(map, "map $server_port -> $forwarded_proto ausente");
+  assert.match(map[1], /9080\s+https;/);
+  assert.match(map[1], /default\s+\$scheme;/);
+  assert.doesNotMatch(proxy, /\$http_x_forwarded/i, "nao confie em X-Forwarded-* vindo do cliente");
+});
+
+test("the client IP behind the LB comes from generated real_ip config, trusted only from the LB subnet", () => {
+  const hardening = stripComments(read("conf.d", "00-hardening.conf"));
+  const example = stripComments(read("generated.example", "real-ip.conf"));
+  const allSites = listConf("sites-tls").map(({ text }) => stripComments(text)).join("\n");
+
+  assert.match(hardening, /include \/etc\/nginx\/inventarium\/generated\/real-ip\.conf;/);
+  assert.match(example, /set_real_ip_from \d+\.\d+\.\d+\.\d+\/\d+;/);
+  assert.match(example, /real_ip_header X-Forwarded-For;/);
+  assert.match(example, /real_ip_recursive on;/);
+  for (const [name, text] of [["00-hardening.conf", hardening], ["sites-tls", allSites]]) {
+    assert.doesNotMatch(text, /set_real_ip_from/, `${name}: o CIDR do LB e gerado, nao versionado`);
+    assert.doesNotMatch(text, /real_ip_header/, `${name}: real_ip so no arquivo gerado`);
+  }
+});
+
+test("every named vhost also listens on 9080 for the LB; unknown hosts there are dropped", () => {
+  const named = tlsServers.filter(({ block }) => /listen\s+443/.test(block) && !catchAll(block));
+  const internal = tlsServers.find(({ name }) => name === "15-lb-interno.conf");
+
+  assert.ok(named.length >= 6, "esperado ao menos 6 vhosts nomeados");
+  for (const { name, block } of named) {
+    assert.match(block, /listen\s+9080\s*;/, `${name}: sem listen 9080`);
+    assert.doesNotMatch(block, /listen\s+9080[^;]*\bssl\b/, `${name}: a 9080 e HTTP simples`);
+  }
+  assert.ok(internal, "15-lb-interno.conf ausente");
+  const blocks = serverBlocks(stripComments(read("sites-tls", "15-lb-interno.conf")));
+  const dropAll = blocks.find((b) => /listen\s+9080\s+default_server\s*;/.test(b));
+  assert.ok(dropAll && /return\s+444\s*;/.test(dropAll), "default_server da 9080 deve devolver 444");
+});
+
+test("the LB health port answers only /healthz, only to the LB subnet, without logging", () => {
+  const blocks = serverBlocks(stripComments(read("sites-tls", "15-lb-interno.conf")));
+  const health = blocks.find((b) => /listen\s+9081\s*;/.test(b));
+
+  assert.ok(health, "server da 9081 ausente");
+  assert.match(health, /include \/etc\/nginx\/inventarium\/generated\/lb-allowlist\.conf;/);
+  assert.match(health, /location\s+=\s+\/healthz\s*\{[^}]*return\s+200/);
+  assert.match(health, /location\s+\/\s*\{\s*return\s+404;/);
+  assert.match(health, /access_log off;/);
+  assert.doesNotMatch(health, /proxy_pass/, "o health do LB nao depende de upstream");
+  assert.doesNotMatch(health, /limit_req/, "o LB consulta a cada poucos segundos: sem rate limit");
+
+  const example = stripComments(read("generated.example", "lb-allowlist.conf"));
+  assert.match(example, /allow \d+\.\d+\.\d+\.\d+\/\d+;/);
+  assert.match(example, /deny all;/);
+});
+
+test("nginx keeps connections longer than the LB idle timeout", () => {
+  const text = stripComments(read("nginx.conf"));
+  const seconds = Number(text.match(/keepalive_timeout\s+(\d+)s;/)?.[1]);
+
+  assert.ok(seconds >= 330, `keepalive_timeout de ${seconds}s deve superar o idle timeout do LB (330s)`);
+});
+
+test("public Grafana rate limits the login per IP and the rest of the UI with a looser zone", () => {
+  const grafana = tlsServers.find(({ block }) => /grafana\.inventariumifpe\.me/.test(block));
+  const hardening = stripComments(read("conf.d", "00-hardening.conf"));
+
+  assert.match(hardening, /limit_req_zone \$binary_remote_addr zone=grafana_login:\w+ rate=\d+r\/m;/);
+  assert.match(hardening, /limit_req_zone \$binary_remote_addr zone=grafana:\w+ rate=\d+r\/s;/);
+  assert.match(grafana.block, /location\s+=\s+\/login\s*\{[^}]*limit_req\s+zone=grafana_login/);
+  assert.match(grafana.block, /location\s+\/\s*\{[^}]*limit_req\s+zone=grafana\b/);
+  assert.equal((grafana.block.match(/zone=grafana_login\b/g) ?? []).length, 1, "a zona do login so vale no /login");
+});
+
+test("Portainer is restricted to admin IPs; Grafana and Sonar are public and protected by their own login", () => {
   const portainer = tlsServers.find(({ block }) => /portainer\.inventariumifpe\.me/.test(block));
   const grafana = tlsServers.find(({ block }) => /grafana\.inventariumifpe\.me/.test(block));
   const sonar = tlsServers.find(({ block }) => /sonar\.inventariumifpe\.me/.test(block));
 
   assert.match(portainer.block, /generated\/admin-allowlist\.conf/);
-  assert.match(grafana.block, /generated\/admin-allowlist\.conf/);
+  assert.doesNotMatch(grafana.block, /admin-allowlist/, "Grafana e publico (login do Grafana protege)");
   assert.doesNotMatch(sonar.block, /admin-allowlist/, "Sonar e publico (login do Sonar protege)");
 
   const webhook = portainer.block.match(/location\s+~\s+"\^\/api\/stacks\/webhooks\/[^"]+"\s*\{([\s\S]*?)\n    \}/);
@@ -239,6 +320,56 @@ test("hardening: no server tokens and access logs without credentials or query s
 test("generated files are examples only: real allowlist and upstreams are never versioned", () => {
   const examples = fs.readdirSync(path.join(root, "generated.example"));
 
-  assert.deepEqual(examples.sort(), ["admin-allowlist.conf", "upstreams.conf"]);
+  assert.deepEqual(examples.sort(), [
+    "admin-allowlist.conf",
+    "lb-allowlist.conf",
+    "load-test.conf",
+    "real-ip.conf",
+    "upstreams.conf",
+  ]);
   assert.ok(!fs.existsSync(path.join(root, "generated")), "nao versione infra/nginx/app-vm/generated");
+});
+
+test("every external stylesheet imported by the frontend is allowed by the CSP", () => {
+  const css = fs.readFileSync(path.resolve(root, "../../../frontend/src/app/globals.css"), "utf8");
+  const policy = stripComments(read("snippets", "headers-front.conf"));
+  const imports = [...css.matchAll(/@import url\('(https:\/\/[^/']+)/g)].map((match) => match[1]);
+
+  assert.ok(imports.length > 0);
+  for (const origin of imports) {
+    assert.ok(policy.includes(origin), `CSP nao libera ${origin}`);
+  }
+});
+
+test("Swagger UI and the OpenAPI contract are restricted to the admin allowlist", () => {
+  const api = tlsServers.find(({ block }) => /server_name\s+api\.inventariumifpe\.me\s*;/.test(block));
+  const location = api.block.match(/location\s+~\s+\^\/\(swagger-ui\|v3\/api-docs\)\s*\{([^}]*)\}/);
+
+  assert.ok(location, "location do Swagger ausente");
+  assert.match(location[1], /include \/etc\/nginx\/inventarium\/generated\/admin-allowlist\.conf;/);
+  assert.match(location[1], /proxy_pass http:\/\/127\.0\.0\.1:8080;/);
+});
+
+test("the front hides X-Powered-By without discarding the server-level hidden headers of other vhosts", () => {
+  // Um proxy_hide_header dentro do location (via include) anula TODOS os definidos no server.
+  assert.doesNotMatch(stripComments(read("snippets", "proxy.conf")), /proxy_hide_header/);
+  assert.match(stripComments(read("sites-tls", "20-front.conf")), /proxy_hide_header\s+X-Powered-By;/);
+});
+
+test("the load test exemption only affects the general API limit and is empty by default", () => {
+  const hardening = stripComments(read("conf.d", "00-hardening.conf"));
+  assert.match(hardening, /include \/etc\/nginx\/inventarium\/generated\/load-test\.conf;/);
+  assert.match(hardening, /limit_req_zone \$api_limit_key zone=api_ip:/);
+  for (const zone of ["auth", "webhook", "grafana_login", "grafana"]) {
+    assert.ok(hardening.includes("limit_req_zone $binary_remote_addr zone=" + zone + ":"), zone);
+  }
+  const example = stripComments(read("generated.example", "load-test.conf"));
+  assert.match(example, /geo \$load_test_exempt \{\s*default 0;\s*\}/);
+  assert.match(example, /map \$load_test_exempt \$api_limit_key/);
+});
+
+test("the installer only accepts single addresses (/32) for the load test exemption", () => {
+  const script = fs.readFileSync(path.resolve(root, "../../scripts/app-vm/install-nginx-config.sh"), "utf8");
+  assert.match(script, /host_re=.*\/32/);
+  assert.match(script, /for cidr in \$\{LOAD_TEST_CIDRS:-\}; do\s*\n\s*\[\[ "\$cidr" =~ \$host_re \]\] \|\| die/);
 });

@@ -45,4 +45,17 @@ class InventoryTest {
     assertThat(inventory.completedAt()).isNull();
     assertThat(inventory.status()).isEqualTo(Inventory.Status.EM_ANDAMENTO);
   }
+
+  @Test
+  void reopeningAnInventoryThatIsNotFinishedFails() {
+    assertThatThrownBy(inventory::reopen)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("não está finalizado");
+
+    inventory.finish(completedAt);
+    inventory.reopen();
+
+    assertThat(inventory.status()).isEqualTo(Inventory.Status.EM_ANDAMENTO);
+    assertThat(inventory.completedAt()).isNull();
+  }
 }

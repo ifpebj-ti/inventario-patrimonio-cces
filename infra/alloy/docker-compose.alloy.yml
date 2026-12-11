@@ -19,7 +19,7 @@ services:
     mem_limit: 512m
     command:
       - run
-      # Diretorio: carrega config.alloy e backend.alloy (vazio na VM de observabilidade).
+      # Diretorio: carrega config.alloy, backend.alloy e nginx.alloy (os dois ultimos vazios na VM de observabilidade).
       - /etc/alloy
       - --storage.path=/var/lib/alloy/data
       - --server.http.listen-addr=127.0.0.1:12345
@@ -31,6 +31,7 @@ services:
     volumes:
       - ./config.alloy:/etc/alloy/config.alloy:ro
       - ./backend.alloy:/etc/alloy/backend.alloy:ro
+      - ./nginx.alloy:/etc/alloy/nginx.alloy:ro
       - alloy-data:/var/lib/alloy/data
       - /:/host/root:ro,rslave
       - /proc:/host/proc:ro

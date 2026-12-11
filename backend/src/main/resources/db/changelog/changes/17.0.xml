@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+    <!--
+        Trilha dos atos administrativos (FIN-14). Setor, cargo, alocacao, papel de administrador, ativacao de
+        usuario e sala nao geravam nenhum registro. im_admin_audit guarda cada um desses atos com quem o praticou,
+        o alvo e o antes/depois.
+
+        Por ser historico, so o usuario autor tem chave estrangeira. O setor e o alvo ficam como ids simples: uma FK
+        impediria excluir o setor, o cargo ou a sala depois (o mesmo problema da FK da im_item_audit).
+
+        actor_role guarda o papel de quem agiu (ADMIN ou MEMBER) na propria linha. O administrador nao pertence a um
+        setor, entao id_actor_sector continua nulo para ele; o papel e o que registra que foi um administrador. A
+        coluna entra tambem nas duas trilhas que ja existem; as linhas antigas ficam com nulo (papel nao registrado).
+    -->
+    <changeSet id="20261210-01" author="inventarium">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="im_admin_audit"/>
+            </not>
+        </preConditions>
+
+        <createTable tableName="im_admin_audit">
+            <column name="id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="id_actor_user" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="actor_role" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="id_sector" type="BIGINT"/>
+            <column name="action_type" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="target_type" type="VARCHAR(30)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="target_id" type="BIGINT"/>
+            <column name="details" type="VARCHAR(1000)"/>
+            <column name="occurred_at" type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addPrimaryKey tableName="im_admin_audit" columnNames="id" constraintName="pk_admin_audit"/>
+
+        <addForeignKeyConstraint baseTableName="im_admin_audit" baseColumnNames="id_actor_user"
+                                 referencedTableName="im_user" referencedColumnNames="id"
+                                 constraintName="fk_admin_audit_actor_user"/>
+
+        <createIndex tableName="im_admin_audit" indexName="idx_admin_audit_target">
+            <column name="target_type"/>
+            <column name="target_id"/>
+        </createIndex>
+        <createIndex tableName="im_admin_audit" indexName="idx_admin_audit_actor">
+            <column name="id_actor_user"/>
+        </createIndex>
+
+        <createSequence sequenceName="im_admin_audit_id" incrementBy="1" startValue="1"/>
+    </changeSet>
+
+    <changeSet id="20261210-02" author="inventarium">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="im_item_audit" columnName="actor_role"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="im_item_audit">
+            <column name="actor_role" type="VARCHAR(20)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="20261210-03" author="inventarium">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="im_inventory_audit" columnName="actor_role"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="im_inventory_audit">
+            <column name="actor_role" type="VARCHAR(20)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

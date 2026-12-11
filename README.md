@@ -8,10 +8,53 @@
 [![Pull requests abertos](https://img.shields.io/github/issues-pr/ifpebj-ti/inventario-patrimonio-cces?style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/pulls)
 [![Forks](https://img.shields.io/github/forks/ifpebj-ti/inventario-patrimonio-cces?style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/network/members)
 [![Stars](https://img.shields.io/github/stars/ifpebj-ti/inventario-patrimonio-cces?style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/stargazers)
-[![Quality](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/quality.yml)
-[![Security scans](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/security-scans.yml/badge.svg?branch=main)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/security-scans.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/ifpebj-ti/inventario-patrimonio-cces/test-report.yml?branch=main&event=push&label=CI&style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/test-report.yml)
+[![Release](https://img.shields.io/github/v/release/ifpebj-ti/inventario-patrimonio-cces?style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/releases/latest)
+[![Deploy](https://img.shields.io/endpoint?style=flat-square&url=https%3A%2F%2Fraw.githubusercontent.com%2Fifpebj-ti%2Finventario-patrimonio-cces%2Fbadges%2Fdeploy.json)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/release.yml)
+[![Cobertura do backend](https://img.shields.io/endpoint?style=flat-square&url=https%3A%2F%2Fraw.githubusercontent.com%2Fifpebj-ti%2Finventario-patrimonio-cces%2Fbadges%2Fcoverage-backend.json)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/releases/latest)
+[![DAST](https://img.shields.io/github/actions/workflow/status/ifpebj-ti/inventario-patrimonio-cces/dast.yml?branch=main&event=schedule&label=DAST&style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/dast.yml)
 
-Inventarium e um monorepo do projeto academico de gerenciamento de inventário. Ele agrupa a API backend, a aplicação web e a documentação do produto.
+**Inventarium** é uma aplicação web para o inventário patrimonial do IFPE, desenvolvida como projeto acadêmico. Este monorepo reúne a API, a aplicação web, a infraestrutura e a documentação. Está no ar em <https://inventariumifpe.me>.
+
+## O problema
+
+A conferência de bens costuma depender de planilhas soltas e anotações em papel: perde-se tempo, não se sabe quem conferiu o quê e é difícil achar divergências de localização. O Inventarium centraliza o levantamento por setor, permite conferir os itens lendo a etiqueta pelo celular, registra a trilha de auditoria e entrega a planilha do resultado.
+
+## Tecnologias
+
+| Camada | Tecnologias |
+| --- | --- |
+| Frontend | Next.js, React, TypeScript, Tailwind CSS |
+| Backend | Java 21, Spring Boot, Spring Security, JPA, Liquibase |
+| Banco | PostgreSQL 15 |
+| Infraestrutura | Docker, OCI (Terraform), Load Balancer com WAF, Nginx, Portainer |
+| Observabilidade | Prometheus, Loki, Tempo, Grafana, Alertmanager |
+| Qualidade e segurança | GitHub Actions, Playwright, JUnit, k6, CodeQL, Semgrep, Trivy, OWASP ZAP |
+
+## Links
+
+- [Wiki](https://github.com/ifpebj-ti/inventario-patrimonio-cces/wiki): documentação completa.
+- [Apresentação (relatório de sprint)](https://canva.link/1df0uvva66e2vrf).
+- [Protótipo no Figma](https://www.figma.com/design/HOwIU8CU44KSFvr5jJ7nS6/Gerencia-de-invent%C3%A1rios).
+- [Relatório de testes de carga](docs/wiki/Relatorio-de-Testes-de-Carga.md).
+
+## Protótipo
+
+Protótipo das telas no Figma: [Gerência de inventários](https://www.figma.com/design/HOwIU8CU44KSFvr5jJ7nS6/Gerencia-de-invent%C3%A1rios).
+
+## Equipe e papéis
+
+| Integrante | GitHub | Papel |
+| --- | --- | --- |
+| Pedro Lira | [viniciuspdre](https://github.com/viniciuspdre) | DevOps e infraestrutura |
+| Lucas Silva | [Lucasjapa](https://github.com/Lucasjapa) | Backend e banco de dados |
+| Camille Maria | [CamilleMariaa](https://github.com/CamilleMariaa) | Frontend, UX e UI |
+
+## Gestão do projeto
+
+- Backlog e andamento: [GitHub Projects](https://github.com/orgs/ifpebj-ti/projects/45) (acesso para membros da organização).
+- Tarefas, bugs e melhorias: [issues](https://github.com/ifpebj-ti/inventario-patrimonio-cces/issues).
+- Entregas: [releases](https://github.com/ifpebj-ti/inventario-patrimonio-cces/releases) e [CHANGELOG](CHANGELOG.md).
 
 ## Estrutura
 
@@ -20,11 +63,45 @@ Inventarium e um monorepo do projeto academico de gerenciamento de inventário. 
 ├── backend/       # API Java/Spring Boot, banco PostgreSQL e scripts de apoio
 ├── frontend/      # Aplicação web Next.js
 ├── docs/          # Documentação do repositório e guias de contribuição
-├── infra/         # Espaco reservado para infraestrutura e deploy
+├── infra/         # Terraform da OCI, Nginx, observabilidade e scripts de operação
 ├── .github/       # GitHub Actions e Dependabot
 ├── .husky/        # Hooks locais do Git
 └── package.json   # Ferramentas compartilhadas do monorepo
 ```
+
+## Arquitetura
+
+Aplicação web Next.js que consome uma API REST em Spring Boot, com dados no PostgreSQL. O login usa o Google Identity Services e a API emite o próprio JWT. Em produção, na Oracle Cloud, **todo o acesso web passa pelo Load Balancer com WAF** antes de chegar à aplicação. O diagrama é um resumo de [C4 — Containers](docs/wiki/C4-Containers.md).
+
+```mermaid
+flowchart LR
+    usuario["Usuário institucional<br/>Navegador"]
+    lb["Load Balancer + WAF<br/>TLS, proteção e limite por IP"]
+
+    subgraph app["VM da aplicação"]
+        nginx["Nginx"]
+        web["Frontend<br/>Next.js 16 / React 19"]
+        api["API REST<br/>Spring Boot / Java 21"]
+        banco[("PostgreSQL 15")]
+    end
+
+    obs["VM de observabilidade<br/>Prometheus, Loki, Tempo e Grafana"]
+    google["Google Identity Services"]
+    smtp["Gmail SMTP"]
+    discord["Discord"]
+
+    usuario -->|"HTTPS"| lb
+    lb --> nginx
+    nginx --> web
+    nginx -->|"REST + Bearer JWT"| api
+    api -->|"JDBC"| banco
+    api -->|"valida ID token"| google
+    api -->|"XLSX anexo"| smtp
+    app -->|"métricas, logs e traces"| obs
+    obs -->|"alertas"| discord
+```
+
+Os outros níveis do C4 estão em [Contexto](docs/wiki/C4-Contexto.md) e [Componentes](docs/wiki/C4-Componentes.md).
 
 ## Aplicações
 
@@ -243,11 +320,14 @@ Consulte os detalhes, os checks exigidos e os pontos ainda manuais em [Esteira d
 
 ## Documentação
 
-Mais detalhes de contribuição estao em:
+Para contribuir, leia o [CONTRIBUTING.md](CONTRIBUTING.md). Os detalhes estão em:
 
 ```text
 docs/contributing.md
+docs/branching-strategy.md
 ```
+
+Vulnerabilidades devem ser relatadas de forma privada, conforme a [Política de Segurança](SECURITY.md).
 
 As decisões arquiteturais relevantes são registradas como ADRs em:
 
@@ -260,3 +340,7 @@ Tags e GitHub Releases seguem o formato `vMAJOR.MINOR.PATCH` e são preparadas p
 ## Apresentação
 
 Apresentação disponível no [Canva](https://canva.link/1df0uvva66e2vrf)
+
+## Licença
+
+Distribuído sob a licença [Apache 2.0](LICENSE).

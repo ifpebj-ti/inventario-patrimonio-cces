@@ -1,38 +1,54 @@
 package clp.inventory.controller;
 
+import clp.inventory.config.InvalidInputException;
 import clp.inventory.dto.*;
+import clp.inventory.dto.doc.ImportItemsResponse;
+import clp.inventory.dto.doc.InventoryDetailsResponse;
+import clp.inventory.dto.doc.MessageResponse;
+import clp.inventory.dto.doc.ValidateSheetResponse;
 import clp.inventory.model.Inventory;
 import clp.inventory.model.Item;
 import clp.inventory.model.Observation;
+import clp.inventory.service.InventoryNotReadyException;
 import clp.inventory.service.InventoryService;
 import clp.inventory.service.ItemService;
 import clp.inventory.utils.AuthenticationUtils;
+import clp.inventory.utils.Money;
+import clp.inventory.utils.RoomNames;
+import clp.inventory.utils.SpreadsheetCells;
+import clp.inventory.utils.UserIds;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
-import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
-import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.server.ResponseStatusException;
 
+@Tag(
+    name = "Inventários",
+    description = "Inventários, importação de planilha CSV e listagem de itens.")
 @RestController
 @RequestMapping("/inventory")
 public class InventoryController {
@@ -50,28 +66,49 @@ public class InventoryController {
     this.authenticationUtils = authenticationUtils;
   }
 
+  @Operation(
+      summary = "Criar inventário",
+      description =
+          "Exige administrador ou gestor (MANAGE_SECTOR) do setor informado. O nome é obrigatório e único por usuário; plannedEndDate usa yyyy-MM-dd e não pode ser anterior a hoje; sectorId é obrigatório.")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "201",
+        description = "Inventário criado.",
+        content = @Content(schema = @Schema(implementation = InventoryDto.class))),
+    @ApiResponse(
+        responseCode = "400",
+        description = "Dados inválidos (mensagem no corpo).",
+        content = @Content)
+  })
   @PostMapping("/new-inventory")
   public ResponseEntity<?> createInventory(
       @Valid @RequestBody InventoryDto inventoryDto, HttpServletRequest request) {
-    try {
-      String userId = request.getAttribute("id_user").toString();
-      Inventory newInventory =
-          inventoryService.createInventory(inventoryDto, Long.parseLong(userId));
+    String userId = request.getAttribute("id_user").toString();
+    Inventory newInventory = inventoryService.createInventory(inventoryDto, UserIds.parse(userId));
 
-      // Retorna o DTO enriquecido com status, setor e total de itens.
-      return ResponseEntity.status(HttpStatus.CREATED).body(inventoryService.toDto(newInventory));
-    } catch (ResponseStatusException e) {
-      throw e;
-    } catch (RuntimeException e) {
-      return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-          .body("Error creating inventory: " + e.getMessage());
-    }
+    // Retorna o DTO enriquecido com status, setor e total de itens.
+    return ResponseEntity.status(HttpStatus.CREATED).body(inventoryService.toDto(newInventory));
   }
 
+  @Operation(
+      summary = "Buscar inventário por id",
+      description =
+          "Vale para administrador e para quem enxerga o setor. Inclui canFinalize, que indica se o usuário pode finalizar/editar.")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Inventário.",
+        content = @Content(schema = @Schema(implementation = InventoryDetailsResponse.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Inventário não encontrado.",
+        content = @Content)
+  })
   @GetMapping("/{inventoryId}")
   public ResponseEntity<?> getInventory(
-      @PathVariable long inventoryId, @RequestHeader("Authorization") String authHeader) {
-    long userId = Long.parseLong(authenticationUtils.getUserIdFromToken(authHeader));
+      @PathVariable long inventoryId,
+      @Parameter(hidden = true) @RequestHeader("Authorization") String authHeader) {
+    long userId = UserIds.parse(authenticationUtils.getUserIdFromToken(authHeader));
     Inventory inventory = inventoryService.getAccessibleInventory(inventoryId, userId);
     return ResponseEntity.ok(
         Map.of(
@@ -79,67 +116,186 @@ public class InventoryController {
             "canFinalize", inventoryService.canFinalize(inventory, userId)));
   }
 
+  @Operation(
+      summary = "Finalizar inventário",
+      description =
+          "Exige administrador ou gestor (MANAGE_SECTOR) do setor. O inventário precisa ter itens e nenhum PENDENTE: todo item deve estar validado ou marcado como não localizado (vale para o administrador também). Depois de finalizado, não é possível alterar itens nem validar.")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Inventário finalizado.",
+        content = @Content(schema = @Schema(implementation = InventoryDto.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Inventário não encontrado.",
+        content = @Content),
+    @ApiResponse(
+        responseCode = "409",
+        description = "O inventário já foi finalizado.",
+        content = @Content),
+    @ApiResponse(
+        responseCode = "422",
+        description =
+            "O inventário não tem itens ou ainda tem itens PENDENTE. O corpo traz message e pendingItems.",
+        content = @Content(schema = @Schema(implementation = MessageResponse.class)))
+  })
   @PostMapping("/{inventoryId}/finalize")
-  public ResponseEntity<InventoryDto> finishInventory(
-      @PathVariable long inventoryId, @RequestHeader("Authorization") String authHeader) {
-    long userId = Long.parseLong(authenticationUtils.getUserIdFromToken(authHeader));
-    return ResponseEntity.ok(
-        inventoryService.toDto(inventoryService.finishInventory(inventoryId, userId)));
-  }
-
-  @DeleteMapping("/{inventoryId}")
-  public ResponseEntity<?> deleteInventory(
-      @PathVariable Long inventoryId, @RequestHeader("Authorization") String authHeader) {
-    String userId = authenticationUtils.getUserIdFromToken(authHeader);
+  public ResponseEntity<?> finishInventory(
+      @PathVariable long inventoryId,
+      @Parameter(hidden = true) @RequestHeader("Authorization") String authHeader) {
+    long userId = UserIds.parse(authenticationUtils.getUserIdFromToken(authHeader));
     try {
-      inventoryService.deleteInventory(inventoryId, Long.parseLong(userId));
-      return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
-    } catch (ResponseStatusException e) {
-      throw e;
-    } catch (RuntimeException e) {
-      return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
+      return ResponseEntity.ok(
+          inventoryService.toDto(inventoryService.finishInventory(inventoryId, userId)));
+    } catch (InventoryNotReadyException e) {
+      return ResponseEntity.status(HttpStatus.UNPROCESSABLE_CONTENT)
+          .body(Map.of("message", e.getMessage(), "pendingItems", e.pendingItems()));
     }
   }
 
+  @Operation(
+      summary = "Reabrir inventário",
+      description =
+          "Exige administrador ou gestor (MANAGE_SECTOR) do setor. Volta um inventário finalizado para EM_ANDAMENTO e limpa a data de finalização, para que o gestor corrija itens. O ato é registrado na auditoria (REOPEN_INVENTORY).")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Inventário reaberto.",
+        content = @Content(schema = @Schema(implementation = InventoryDto.class))),
+    @ApiResponse(
+        responseCode = "403",
+        description = "Sem permissão para reabrir este inventário.",
+        content = @Content),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Inventário não encontrado.",
+        content = @Content),
+    @ApiResponse(
+        responseCode = "409",
+        description = "O inventário não está finalizado.",
+        content = @Content)
+  })
+  @PostMapping("/{inventoryId}/reopen")
+  public ResponseEntity<InventoryDto> reopenInventory(
+      @PathVariable long inventoryId, HttpServletRequest request) {
+    return ResponseEntity.ok(
+        inventoryService.toDto(
+            inventoryService.reopenInventory(inventoryId, actingUserId(request))));
+  }
+
+  @Operation(
+      summary = "Excluir inventário",
+      description =
+          "Exige administrador ou gestor (MANAGE_SECTOR) do setor. Inventário com algum item que já tem histórico de validação não é excluído (409).")
+  @ApiResponses({
+    @ApiResponse(responseCode = "204", description = "Inventário excluído.", content = @Content),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Inventário não encontrado.",
+        content = @Content),
+    @ApiResponse(
+        responseCode = "409",
+        description = "O inventário tem itens com histórico de validação.",
+        content = @Content)
+  })
+  @DeleteMapping("/{inventoryId}")
+  public ResponseEntity<?> deleteInventory(
+      @PathVariable Long inventoryId,
+      @Parameter(hidden = true) @RequestHeader("Authorization") String authHeader) {
+    String userId = authenticationUtils.getUserIdFromToken(authHeader);
+    // A FK da auditoria vira 409 no ApiExceptionHandler.
+    inventoryService.deleteInventory(inventoryId, UserIds.parse(userId));
+    return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
+  }
+
+  @Operation(
+      summary = "Editar inventário",
+      description =
+          "Altera nome, descrição, prazo e, opcionalmente, o setor (para outro setor ativo em que o usuário também gerencia). Exige administrador ou gestor do setor.")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Inventário atualizado.",
+        content = @Content(schema = @Schema(implementation = InventoryDto.class))),
+    @ApiResponse(responseCode = "400", description = "Dados inválidos.", content = @Content),
+    @ApiResponse(responseCode = "403", description = "Sem permissão para editar este inventário.")
+  })
   @PutMapping("/{inventoryId}")
   public ResponseEntity<?> updateInventory(
       @PathVariable("inventoryId") long inventoryId,
       @RequestBody InventoryDto inventoryDto,
-      @RequestHeader("Authorization") String authHeader) {
+      @Parameter(hidden = true) @RequestHeader("Authorization") String authHeader) {
     String userId = authenticationUtils.getUserIdFromToken(authHeader);
-    try {
-      Inventory updatedInventory =
-          inventoryService.updateInventory(inventoryId, inventoryDto, Long.parseLong(userId));
-      return ResponseEntity.status(HttpStatus.OK).body(inventoryService.toDto(updatedInventory));
-    } catch (ResponseStatusException e) {
-      throw e;
-    } catch (RuntimeException e) {
-      return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
-    }
+    Inventory updatedInventory =
+        inventoryService.updateInventory(inventoryId, inventoryDto, UserIds.parse(userId));
+    return ResponseEntity.status(HttpStatus.OK).body(inventoryService.toDto(updatedInventory));
   }
 
+  @Operation(
+      summary = "Adicionar item avulso",
+      description =
+          "Inclui um item no inventário. Exige administrador ou gestor do setor, e o inventário não pode estar finalizado. A sala (locale) é encontrada ou criada no setor. Só code, name, description, price, locale e responsible são lidos; id, qrCode e demais campos do corpo são ignorados (o item é sempre novo).")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "201",
+        description = "Item adicionado (devolve o item criado, com id e QR Code).",
+        content = @Content(schema = @Schema(implementation = ItemDto.class))),
+    @ApiResponse(
+        responseCode = "400",
+        description = "Dados inválidos (mensagem no corpo).",
+        content = @Content),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Inventário não encontrado.",
+        content = @Content),
+    @ApiResponse(responseCode = "409", description = "Inventário finalizado.", content = @Content)
+  })
   @PostMapping("/add-single-item")
   public ResponseEntity<?> addOneItem(
-      @RequestParam("inventoryId") long inventoryId,
-      @RequestBody Item item,
+      @Parameter(description = "Id do inventário.") @RequestParam("inventoryId") long inventoryId,
+      @RequestBody NewItemRequest newItem,
       HttpServletRequest request) {
-    try {
-      inventoryService.addSingleItemToInventory(inventoryId, item, actingUserId(request));
-      return ResponseEntity.status(HttpStatus.CREATED).body(item);
-    } catch (ResponseStatusException e) {
-      throw e;
-    } catch (RuntimeException e) {
-      return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
-    }
+    Item item =
+        inventoryService.addSingleItemToInventory(inventoryId, newItem, actingUserId(request));
+    return ResponseEntity.status(HttpStatus.CREATED).body(ItemDto.from(item));
   }
 
+  @Operation(
+      summary = "Importar planilha CSV de itens",
+      description =
+          "Importa os itens de uma planilha CSV para o inventário. Planilha CSV (UTF-8) com cabeçalho. Delimitador ponto e vírgula (também aceita vírgula ou tab). Colunas reconhecidas pelo nome do cabeçalho: código (obrigatória; também 'patrimônio', 'etiqueta', 'tombamento'), descrição, responsável, valor/preço (em reais, convertido para centavos), sala/local e observação. Exige administrador ou gestor do setor; o inventário não pode estar finalizado nem ter itens sem conferência (para reimportar, limpe com DELETE /inventory/clear-items, que mantém os itens que já têm histórico de validação). Linha que repete o código de um item que continua no inventário é recusada (\"Código já consta no inventário\"). Salas citadas que não existem no setor são criadas. Use antes POST /inventory/validate-sheet para conferir. A importação é tudo ou nada: a planilha inteira é validada (código obrigatório, até 30 caracteres e sem repetição na planilha; valor não negativo; sala com até 100 caracteres; código e sala não podem começar com =, +, - ou @, que uma planilha leria como fórmula) e gravada numa transação só, com o inventário travado, então duas importações do mesmo inventário nunca se sobrepõem. Respostas: 201 se todos entraram, 400 se alguma linha é inválida (nada é gravado; failedItems traz as linhas com erro), 409 se o inventário tem itens sem conferência ou está finalizado. Atenção: os campos totalProcessed, successes, failures, successfulItems e failedItems têm uma quebra de linha no fim do nome (ex.: \"totalProcessed\\n\"), e é assim mesmo que a API os devolve.")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "201",
+        description = "Todos os itens foram adicionados.",
+        content = @Content(schema = @Schema(implementation = ImportItemsResponse.class))),
+    @ApiResponse(
+        responseCode = "400",
+        description =
+            "Arquivo vazio, não CSV, sem itens ou com linhas inválidas (nada é importado).",
+        content = @Content(schema = @Schema(implementation = MessageResponse.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Inventário não encontrado.",
+        content = @Content),
+    @ApiResponse(
+        responseCode = "409",
+        description = "Inventário finalizado ou com itens sem conferência.",
+        content = @Content),
+    @ApiResponse(
+        responseCode = "500",
+        description =
+            "Erro interno ao processar o arquivo. Corpo em RFC 7807 com occurrenceId, o código que o suporte usa para achar o erro no log.",
+        content = @Content)
+  })
   @PostMapping(
       value = "/add-items",
       consumes = {"multipart/form-data"})
   public ResponseEntity<?> addItemsToInventory(
-      @RequestParam("inventoryId") long inventoryId,
-      @RequestParam("file") MultipartFile file,
-      HttpServletRequest request) {
+      @Parameter(description = "Id do inventário.") @RequestParam("inventoryId") long inventoryId,
+      @Parameter(description = "Planilha .csv.") @RequestParam("file") MultipartFile file,
+      HttpServletRequest request)
+      throws IOException {
     // Só gestor/admin do setor importa, o inventário não pode estar finalizado nem ter itens.
     inventoryService.requireImportAllowed(inventoryId, actingUserId(request));
     if (file.isEmpty()) {
@@ -157,63 +313,68 @@ public class InventoryController {
     }
 
     try {
-      List<Item> items = parseCsvFile(file);
+      ParsedSheet sheet = parseCsvFile(file);
+      List<Item> items = sheet.items();
 
       if (items.isEmpty()) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
             .body(Map.of("message", "A planilha CSV não contém itens ou dados para importar."));
       }
 
-      long roomsBefore = inventoryService.roomCountOf(inventoryId);
-      List<ItemProcessingResult> results = new ArrayList<>();
-
-      for (int i = 0; i < items.size(); i++) {
-        Item item = items.get(i);
-        ItemProcessingResult resultado =
-            inventoryService.addItemToInventory(inventoryId, item, i + 2);
-        results.add(resultado);
+      // O lote inteiro é validado antes de gravar: com qualquer linha inválida nada é importado.
+      ValidationResponse validation =
+          validateItems(
+              items,
+              sheet.priceErrors(),
+              inventoryService.codesInInventory(inventoryId, actingUserId(request)));
+      if (validation.hasErrors()) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(rejectedImport(validation));
       }
 
-      List<ItemProcessingResult> successes =
-          results.stream().filter(ItemProcessingResult::success).collect(Collectors.toList());
+      InventoryService.ImportResult imported =
+          inventoryService.importItems(inventoryId, items, actingUserId(request));
 
-      List<ItemProcessingResult> errors =
-          results.stream().filter(r -> !r.success()).collect(Collectors.toList());
+      List<ItemProcessingResult> successes = new ArrayList<>();
+      for (int i = 0; i < items.size(); i++) {
+        successes.add(
+            new ItemProcessingResult(
+                items.get(i).code(), i + 2, true, "Item added successfully to inventory"));
+      }
 
       Map<String, Object> response = new HashMap<>();
-      response.put("totalProcessed", items.size());
-      response.put("totalProcessed\n", items.size());
-      response.put("successes", successes.size());
-      response.put("successes\n", successes.size());
-      response.put("failures", errors.size());
-      response.put("failures\n", errors.size());
-      response.put("successfulItems", successes);
+      response.put("totalProcessed\n", imported.imported());
+      response.put("successes\n", imported.imported());
+      response.put("failures\n", 0);
       response.put("successfulItems\n", successes);
-      response.put("failedItems", errors);
-      response.put("failedItems\n", errors);
-      response.put("createdRooms", inventoryService.roomCountOf(inventoryId) - roomsBefore);
-
-      if (errors.isEmpty()) {
-        response.put("status", "Todos os itens foram adicionados com sucesso!");
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
-      } else if (successes.isEmpty()) {
-        response.put("status", "Nenhum item foi adicionado.");
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
-      } else {
-        response.put("status", "Alguns itens foram adicionados, outros falharam.");
-        return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT).body(response);
-      }
-    } catch (IllegalArgumentException e) {
+      response.put("failedItems\n", List.of());
+      response.put("createdRooms", imported.createdRooms());
+      response.put("status", "Todos os itens foram adicionados com sucesso!");
+      return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    } catch (InvalidInputException e) {
       return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", e.getMessage()));
-    } catch (Exception e) {
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-          .body(Map.of("message", "Erro ao processar o arquivo CSV: " + e.getMessage()));
     }
   }
 
+  @Operation(
+      summary = "Remover item do inventário",
+      description =
+          "Exige administrador ou gestor do setor, com o inventário em andamento. Só remove item que nunca sofreu ação: o que já foi validado, desvalidado ou marcado como não localizado tem histórico e não é mais excluído (409).")
+  @ApiResponses({
+    @ApiResponse(responseCode = "204", description = "Item removido.", content = @Content),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Item não encontrado no inventário.",
+        content = @Content),
+    @ApiResponse(
+        responseCode = "409",
+        description = "Inventário finalizado ou item com histórico de validação.",
+        content = @Content)
+  })
   @DeleteMapping("/delete-item")
   public ResponseEntity<?> deleteItemToInventory(
-      @RequestParam long inventoryId, @RequestParam long itemId, HttpServletRequest request) {
+      @Parameter(description = "Id do inventário.") @RequestParam long inventoryId,
+      @Parameter(description = "Id do item.") @RequestParam long itemId,
+      HttpServletRequest request) {
     boolean removed =
         inventoryService.removeItemFromInventory(inventoryId, itemId, actingUserId(request));
 
@@ -224,25 +385,77 @@ public class InventoryController {
     }
   }
 
+  @Operation(
+      summary = "Remover os itens sem histórico do inventário",
+      description =
+          "Exige administrador ou gestor do setor, com o inventário em andamento. Remove todos os itens que nunca sofreram ação; os que já foram validados, desvalidados ou marcados como não localizados permanecem no inventário (a auditoria deles continua). A resposta diz quantos foram removidos e quantos ficaram. Depois da limpeza é possível importar outra planilha: as linhas que repetem um item que ficou são recusadas.")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Itens sem histórico removidos. Corpo: removed, kept e message.",
+        content = @Content),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Inventário não encontrado.",
+        content = @Content),
+    @ApiResponse(
+        responseCode = "409",
+        description = "Inventário finalizado, ou um item recebeu validação durante a exclusão.",
+        content = @Content)
+  })
   @DeleteMapping("/clear-items")
   public ResponseEntity<?> clearInventoryItems(
-      @RequestParam long inventoryId, HttpServletRequest request) {
-    boolean cleared = inventoryService.clearInventoryItems(inventoryId, actingUserId(request));
+      @Parameter(description = "Id do inventário.") @RequestParam long inventoryId,
+      HttpServletRequest request) {
+    InventoryService.ClearResult result =
+        inventoryService.clearInventoryItems(inventoryId, actingUserId(request));
 
-    if (cleared) {
-      return ResponseEntity.noContent().build();
-    } else {
-      return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
-    }
+    String message =
+        result.kept() == 0
+            ? "Todos os itens foram removidos do inventário."
+            : (result.kept() == 1
+                ? "1 item permaneceu no inventário por já ter histórico de validação."
+                : result.kept()
+                    + " itens permaneceram no inventário por já terem histórico de"
+                    + " validação.");
+    return ResponseEntity.ok(
+        Map.of("removed", result.removed(), "kept", result.kept(), "message", message));
   }
 
+  @Operation(
+      summary = "Validar planilha CSV antes de importar",
+      description =
+          "Confere a planilha sem gravar nada: código obrigatório (até 30 caracteres) e preço não negativo, linha a linha. Planilha CSV (UTF-8) com cabeçalho. Delimitador ponto e vírgula (também aceita vírgula ou tab). Colunas reconhecidas pelo nome do cabeçalho: código (obrigatória; também 'patrimônio', 'etiqueta', 'tombamento'), descrição, responsável, valor/preço (em reais, convertido para centavos), sala/local e observação. Exige administrador ou gestor de algum setor. Informando inventoryId, devolve também quais salas seriam criadas, recusa com 409 o que a importação recusaria (inventário finalizado ou com itens sem conferência) e aponta a linha que repete o código de um item que já consta no inventário.")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Planilha válida.",
+        content = @Content(schema = @Schema(implementation = ValidateSheetResponse.class))),
+    @ApiResponse(
+        responseCode = "400",
+        description =
+            "Arquivo vazio, não CSV, ou com linhas inválidas (ValidationResponse, com erros por linha).",
+        content = @Content(schema = @Schema(implementation = ValidationResponse.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Inventário não encontrado.",
+        content = @Content),
+    @ApiResponse(
+        responseCode = "500",
+        description =
+            "Erro interno ao processar o arquivo. Corpo em RFC 7807 com occurrenceId, o código que o suporte usa para achar o erro no log.",
+        content = @Content)
+  })
   @PostMapping(
       value = "/validate-sheet",
       consumes = {"multipart/form-data"})
   public ResponseEntity<?> validateSheet(
-      @RequestParam("file") MultipartFile file,
-      @RequestParam(value = "inventoryId", required = false) Long inventoryId,
-      HttpServletRequest request) {
+      @Parameter(description = "Planilha .csv.") @RequestParam("file") MultipartFile file,
+      @Parameter(description = "Inventário de destino; se informado, devolve a prévia das salas.")
+          @RequestParam(value = "inventoryId", required = false)
+          Long inventoryId,
+      HttpServletRequest request)
+      throws IOException {
     inventoryService.requireCanImport(actingUserId(request));
     if (file.isEmpty()) {
       return ResponseEntity.status(HttpStatus.BAD_REQUEST)
@@ -259,14 +472,23 @@ public class InventoryController {
     }
 
     try {
-      List<Item> items = parseCsvFile(file);
+      ParsedSheet sheet = parseCsvFile(file);
+      List<Item> items = sheet.items();
 
       if (items.isEmpty()) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
             .body(Map.of("message", "A planilha CSV não contém itens ou dados para validação."));
       }
 
-      ValidationResponse validationResult = validateItems(items);
+      // Com o inventário informado, a validação recusa o que a importação recusaria (finalizado ou
+      // com itens sem conferência) e a linha que repete um item que já consta nele é inválida.
+      Set<String> existingCodes = Set.of();
+      if (inventoryId != null) {
+        inventoryService.requireImportAllowed(inventoryId, actingUserId(request));
+        existingCodes = inventoryService.codesInInventory(inventoryId, actingUserId(request));
+      }
+      ValidationResponse validationResult =
+          validateItems(items, sheet.priceErrors(), existingCodes);
 
       if (validationResult.hasErrors()) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(validationResult);
@@ -281,38 +503,49 @@ public class InventoryController {
         body.put("existingRooms", rooms.existingRooms());
       }
       return ResponseEntity.status(HttpStatus.OK).body(body);
-    } catch (ResponseStatusException e) {
-      throw e;
-    } catch (IllegalArgumentException e) {
+    } catch (InvalidInputException e) {
       return ResponseEntity.status(HttpStatus.BAD_REQUEST)
           .body(Map.of("message", e.getMessage(), "hasErrors", true));
-    } catch (Exception e) {
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-          .body(Map.of("message", "Erro ao processar o arquivo CSV: " + e.getMessage()));
     }
   }
 
+  @Operation(
+      summary = "Listar inventários do usuário",
+      description = "O administrador vê todos; os demais, os dos setores que enxergam.")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Inventários.",
+        content =
+            @Content(array = @ArraySchema(schema = @Schema(implementation = InventoryDto.class))))
+  })
   @GetMapping("/user-inventories")
   public ResponseEntity<?> getInventories(HttpServletRequest request) {
-    try {
-      String userId = request.getAttribute("id_user").toString();
-      List<Inventory> inventories = inventoryService.getUserInventories(Long.parseLong(userId));
+    String userId = request.getAttribute("id_user").toString();
+    List<Inventory> inventories = inventoryService.getUserInventories(UserIds.parse(userId));
 
-      // A listagem devolve os dados necessários para filtros, ordenação e indicadores sem expor a
-      // entidade.
-      List<InventoryDto> inventoryDtos =
-          inventories.stream().map(inventoryService::toDto).collect(Collectors.toList());
+    // A listagem devolve os dados necessários para filtros, ordenação e indicadores sem expor a
+    // entidade.
+    List<InventoryDto> inventoryDtos =
+        inventories.stream().map(inventoryService::toDto).collect(Collectors.toList());
 
-      return ResponseEntity.status(HttpStatus.OK).body(inventoryDtos);
-    } catch (RuntimeException e) {
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-          .body("Error retrieving inventories: " + e.getMessage());
-    }
+    return ResponseEntity.status(HttpStatus.OK).body(inventoryDtos);
   }
 
+  @Operation(
+      summary = "Listar inventários de um setor",
+      description = "Exige poder consultar o setor.")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Inventários do setor.",
+        content =
+            @Content(array = @ArraySchema(schema = @Schema(implementation = InventoryDto.class))))
+  })
   @GetMapping("/sector-inventories")
   public ResponseEntity<?> getSectorInventories(
-      @RequestParam("sectorId") long sectorId, HttpServletRequest request) {
+      @Parameter(description = "Id do setor.") @RequestParam("sectorId") long sectorId,
+      HttpServletRequest request) {
     List<Inventory> inventories =
         inventoryService.getSectorInventories(sectorId, actingUserId(request));
 
@@ -322,31 +555,72 @@ public class InventoryController {
     return ResponseEntity.status(HttpStatus.OK).body(inventoryDtos);
   }
 
+  @Operation(
+      summary = "Listar itens do inventário (paginado)",
+      description = "Itens ordenados por código. page começa em 0.")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "Itens da página.",
+        content = @Content(array = @ArraySchema(schema = @Schema(implementation = ItemDto.class)))),
+    @ApiResponse(
+        responseCode = "404",
+        description = "Inventário não encontrado.",
+        content = @Content)
+  })
   @GetMapping("/inventory-items")
   public ResponseEntity<?> getItemsByInventory(
-      @RequestParam("inventoryId") long inventoryId,
-      @RequestParam("page") int page,
-      @RequestParam("pageSize") int pageSize,
+      @Parameter(description = "Id do inventário.") @RequestParam("inventoryId") long inventoryId,
+      @Parameter(description = "Página, a partir de 0.", example = "0") @RequestParam("page")
+          int page,
+      @Parameter(description = "Itens por página.", example = "20") @RequestParam("pageSize")
+          int pageSize,
       HttpServletRequest request) {
     inventoryService.requireInventoryView(inventoryId, actingUserId(request));
-    try {
-      Page<Item> items = itemService.listInventoryItems(inventoryId, page, pageSize);
+    Page<Item> items = itemService.listInventoryItems(inventoryId, page, pageSize);
 
-      List<ItemDto> itemDtos = items.stream().map(ItemDto::from).collect(Collectors.toList());
+    List<ItemDto> itemDtos = items.stream().map(ItemDto::from).collect(Collectors.toList());
 
-      return ResponseEntity.status(HttpStatus.OK).body(itemDtos);
-    } catch (RuntimeException e) {
-      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-          .body("Error retrieving inventories: " + e.getMessage());
-    }
+    return ResponseEntity.status(HttpStatus.OK).body(itemDtos);
   }
 
   private long actingUserId(HttpServletRequest request) {
-    return Long.parseLong(request.getAttribute("id_user").toString());
+    return UserIds.parse(request.getAttribute("id_user"));
   }
 
-  private ValidationResponse validateItems(List<Item> items) {
+  /**
+   * Corpo do 400 quando a planilha tem linhas inválidas: mesmo formato do relatório de importação,
+   * com {@code successes} zero porque nada foi gravado. {@code totalProcessed} conta as linhas com
+   * erro (o front exige successes + failures = totalProcessed).
+   */
+  private Map<String, Object> rejectedImport(ValidationResponse validation) {
+    List<ItemProcessingResult> failed =
+        validation.errors().stream()
+            .map(
+                error ->
+                    new ItemProcessingResult(
+                        error.code(), error.line(), false, String.join("; ", error.errors())))
+            .toList();
+    Map<String, Object> response = new HashMap<>();
+    response.put("totalProcessed\n", failed.size());
+    response.put("successes\n", 0);
+    response.put("failures\n", failed.size());
+    response.put("successfulItems\n", List.of());
+    response.put("failedItems\n", failed);
+    response.put("createdRooms", 0);
+    response.put("status", "Nenhum item foi adicionado: a planilha tem linhas inválidas.");
+    return response;
+  }
+
+  static final String FORMULA_START_CODE =
+      "Código não pode começar com =, +, - ou @ (seria lido como fórmula na planilha)";
+  static final String FORMULA_START_ROOM =
+      "Nome da sala não pode começar com =, +, - ou @ (seria lido como fórmula na planilha)";
+
+  private ValidationResponse validateItems(
+      List<Item> items, Map<Integer, String> priceErrors, Set<String> existingCodes) {
     List<ValidationError> errors = new ArrayList<>();
+    Map<String, Integer> firstLineOfCode = new HashMap<>();
 
     for (int i = 0; i < items.size(); i++) {
       Item item = items.get(i);
@@ -358,8 +632,35 @@ public class InventoryController {
         errosItem.add("Código não pode ter mais de 30 caracteres");
       }
 
-      if (item.price() < 0) {
-        errosItem.add("Preço não pode ser negativo");
+      String priceError = priceErrors.get(i);
+      if (priceError != null) {
+        errosItem.add(priceError);
+      }
+
+      String room = RoomNames.display(item.locale());
+      if (room != null && room.length() > RoomNames.MAX_LENGTH) {
+        errosItem.add("Nome da sala não pode ter mais de " + RoomNames.MAX_LENGTH + " caracteres");
+      }
+
+      // Código e sala identificam o bem: não podem começar como fórmula de planilha (=, +, -, @).
+      if (SpreadsheetCells.startsWithFormulaTrigger(item.code())) {
+        errosItem.add(FORMULA_START_CODE);
+      }
+      if (SpreadsheetCells.startsWithFormulaTrigger(room)) {
+        errosItem.add(FORMULA_START_ROOM);
+      }
+
+      // O código é único no inventário: a segunda linha em diante com o mesmo código é recusada.
+      if (item.code() != null && !item.code().trim().isEmpty()) {
+        Integer firstLine = firstLineOfCode.putIfAbsent(item.code(), i + 2);
+        if (firstLine != null) {
+          errosItem.add("Código repetido na planilha (já usado na linha " + firstLine + ")");
+        }
+      }
+
+      // Item que continua no inventário (já conferido): a planilha não pode adicioná-lo de novo.
+      if (item.code() != null && existingCodes.contains(item.code())) {
+        errosItem.add("Código já consta no inventário: o item não pode ser adicionado de novo");
       }
 
       if (!errosItem.isEmpty()) {
@@ -371,15 +672,19 @@ public class InventoryController {
     return new ValidationResponse(!errors.isEmpty(), errors);
   }
 
-  private List<Item> parseCsvFile(MultipartFile file) throws IOException {
+  /** Planilha lida: os itens e, por posição, o motivo de um valor ausente ou malformado. */
+  private record ParsedSheet(List<Item> items, Map<Integer, String> priceErrors) {}
+
+  private ParsedSheet parseCsvFile(MultipartFile file) throws IOException {
     List<Item> items = new ArrayList<>();
+    Map<Integer, String> priceErrors = new HashMap<>();
 
     try (BufferedReader reader =
         new BufferedReader(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
 
       String firstLine = reader.readLine();
       if (firstLine == null || firstLine.trim().isEmpty()) {
-        throw new IllegalArgumentException(
+        throw new InvalidInputException(
             "O arquivo enviado está vazio. Baixe o modelo oficial de planilha.");
       }
 
@@ -396,7 +701,7 @@ public class InventoryController {
 
       List<String> headers = parseCsvLine(firstLine, delimiter);
       if (headers.isEmpty()) {
-        throw new IllegalArgumentException(
+        throw new InvalidInputException(
             "O arquivo enviado não possui cabeçalho válido. Baixe o modelo oficial.");
       }
 
@@ -445,7 +750,7 @@ public class InventoryController {
 
       // Validação estrita: A coluna de Código é OBRIGATÓRIA no cabeçalho
       if (colCode == -1) {
-        throw new IllegalArgumentException(
+        throw new InvalidInputException(
             "O arquivo enviado não possui as colunas obrigatórias esperadas (coluna 'Código' não encontrada). Baixe o modelo oficial.");
       }
 
@@ -456,19 +761,28 @@ public class InventoryController {
         }
         List<String> tokens = parseCsvLine(line, delimiter);
         Item item =
-            createItemFromTokens(tokens, colCode, colDesc, colResp, colPrice, colLocale, colObs);
+            createItemFromTokens(
+                tokens,
+                colCode,
+                colDesc,
+                colResp,
+                colPrice,
+                colLocale,
+                colObs,
+                priceErrors,
+                items.size());
         if (item != null) {
           items.add(item);
         }
       }
 
       if (items.isEmpty()) {
-        throw new IllegalArgumentException(
+        throw new InvalidInputException(
             "A planilha não contém itens ou dados para importar após o cabeçalho.");
       }
     }
 
-    return items;
+    return new ParsedSheet(items, priceErrors);
   }
 
   private Item createItemFromTokens(
@@ -478,7 +792,9 @@ public class InventoryController {
       int colResp,
       int colPrice,
       int colLocale,
-      int colObs) {
+      int colObs,
+      Map<Integer, String> priceErrors,
+      int index) {
     String code = getSafeToken(tokens, colCode);
     String description = getSafeToken(tokens, colDesc);
     String responsible = getSafeToken(tokens, colResp);
@@ -486,7 +802,14 @@ public class InventoryController {
     String locale = getSafeToken(tokens, colLocale);
     String observation = getSafeToken(tokens, colObs);
 
-    long priceCentavos = parsePriceToCentavos(priceStr);
+    // Mesma função do cadastro avulso e da edição. Valor inválido não vira 0: fica registrado para
+    // a validação da planilha recusar a linha.
+    long priceCentavos = 0;
+    try {
+      priceCentavos = Money.parseToCentavos(priceStr);
+    } catch (IllegalArgumentException e) {
+      priceErrors.put(index, e.getMessage());
+    }
 
     Item item = new Item(code, "", description, priceCentavos, locale, responsible);
     if (!observation.isEmpty()) {
@@ -500,26 +823,6 @@ public class InventoryController {
       return tokens.get(index).trim();
     }
     return "";
-  }
-
-  private long parsePriceToCentavos(String priceStr) {
-    if (priceStr == null || priceStr.trim().isEmpty()) {
-      return 0L;
-    }
-    try {
-      String clean = priceStr.replaceAll("[^0-9,.]", "").trim();
-      if (clean.isEmpty()) {
-        return 0L;
-      }
-      if (clean.contains(",") && clean.contains(".")) {
-        clean = clean.replace(".", "").replace(",", ".");
-      } else if (clean.contains(",")) {
-        clean = clean.replace(",", ".");
-      }
-      return new BigDecimal(clean).multiply(BigDecimal.valueOf(100)).longValue();
-    } catch (Exception e) {
-      return 0L;
-    }
   }
 
   private String normalizeHeader(String header) {
@@ -553,83 +856,5 @@ public class InventoryController {
     }
     result.add(current.toString().trim());
     return result;
-  }
-
-  private List<Item> parseExcelFile(MultipartFile file) throws IOException, ParseException {
-    List<Item> items = new ArrayList<>();
-    Workbook workbook;
-
-    try (InputStream inputStream = file.getInputStream()) {
-      if (file.getOriginalFilename().endsWith(".xlsx")) {
-        workbook = new XSSFWorkbook(inputStream);
-      } else if (file.getOriginalFilename().endsWith(".xls")) {
-        workbook = new HSSFWorkbook(inputStream);
-      } else {
-        throw new IllegalArgumentException("Unsupported file format");
-      }
-
-      Sheet sheet = workbook.getSheetAt(0);
-
-      for (Row row : sheet) {
-        if (row.getRowNum() == 0) {
-          continue;
-        }
-
-        // Layout fixo da planilha usada pelo setor: A é ignorada, B=código, C=descrição,
-        // D=responsável, E=preço, F=local, G=observação. Alterar a ordem quebra a importação.
-        String code = getCellValueAsString(row.getCell(1));
-        String name = "";
-        String description = getCellValueAsString(row.getCell(2));
-        String responsible = getCellValueAsString(row.getCell(3));
-        String price = getCellValueAsString(row.getCell(4));
-        String locale = getCellValueAsString(row.getCell(5));
-        String observation = getCellValueAsString(row.getCell(6));
-
-        // A planilha traz o valor em reais; a entidade persiste em centavos.
-        long priceParseLong =
-            price != null && !price.isEmpty()
-                ? new BigDecimal(price).multiply(BigDecimal.valueOf(100)).longValue()
-                : 0L;
-
-        Item item = new Item(code, name, description, priceParseLong, locale, responsible);
-
-        if (observation != null && !observation.isEmpty()) {
-          Observation obs = new Observation(observation);
-          item.addObservation(obs);
-        }
-
-        items.add(item);
-      }
-    }
-
-    return items;
-  }
-
-  private String getCellValueAsString(Cell cell) {
-    if (cell == null) return "";
-
-    switch (cell.getCellType()) {
-      case STRING:
-        return cell.getStringCellValue();
-
-      case NUMERIC:
-        if (DateUtil.isCellDateFormatted(cell)) {
-          return cell.getLocalDateTimeCellValue().toString();
-        } else {
-          double numericValue = cell.getNumericCellValue();
-          // O POI lê todo número como double; sem o cast, um código inteiro viraria "123.0".
-          if (numericValue == Math.floor(numericValue)) {
-            return String.valueOf((long) numericValue);
-          } else {
-            return String.valueOf(numericValue);
-          }
-        }
-
-      case BLANK:
-        return "";
-
-      default:
-        return "UNKNOWN_TYPE";
-    }
   }
 }

@@ -1,5 +1,6 @@
 'use client'
 import { homeRoute } from '@/lib/home-route'
+import { sessionCookieOptions } from '@/lib/session-cookie'
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -12,19 +13,10 @@ import {
   googleSignInRequest,
   passwordSignInRequest,
   recoverUserInformation,
+  signOutRequest,
 } from '@/services/auth'
 
 export const TOKEN_COOKIE = 'inventarium.token'
-
-// O path explícito é obrigatório nos dois lados. Sem ele o cookie é gravado com
-// o path da página do login ('/') e o destroyCookie é emitido com o path da
-// página onde o logout aconteceu ('/dashboard'), que não casa — e o cookie
-// sobrevive ao logout.
-const COOKIE_OPTIONS = {
-  maxAge: 24 * 60 * 60, // o JWT do backend também expira em 24h
-  path: '/',
-  sameSite: 'lax' as const,
-}
 
 // Este componente gerencia todo o estado e lógica de autenticação da aplicação,
 // disponibilizando-os para todos os componentes filhos através de um Contexto.
@@ -62,7 +54,12 @@ export const AuthProvider = ({ children }: ProviderProps) => {
   // Parte comum aos dois logins: o backend devolve o mesmo { token, user }.
   const startSession = useCallback(
     (token: string, user: User) => {
-      setCookie(undefined, TOKEN_COOKIE, token, COOKIE_OPTIONS)
+      setCookie(
+        undefined,
+        TOKEN_COOKIE,
+        token,
+        sessionCookieOptions(window.location.protocol),
+      )
       setUser(user)
       router.replace(homeRoute(user.administrator))
     },
@@ -87,6 +84,13 @@ export const AuthProvider = ({ children }: ProviderProps) => {
   )
 
   const signOut = useCallback(() => {
+    // Encerra a sessão no servidor para que o token deixe de valer mesmo se tiver sido copiado.
+    // É melhor esforço: se falhar (rede, token já expirado), a saída local acontece igual.
+    const { [TOKEN_COOKIE]: token } = parseCookies()
+    if (token) {
+      signOutRequest(token).catch(() => undefined)
+    }
+
     // Limpa a sessão antes de navegar: o guard de rota reage a isAuthenticated
     // e tira o usuário das páginas protegidas por conta própria.
     destroyCookie(undefined, TOKEN_COOKIE, { path: '/' })

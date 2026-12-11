@@ -2,4 +2,5 @@
 # Windows com core.autocrlf=true; com CRLF o shebang e o Nginx quebram.
 infra/nginx/** text eol=lf
 infra/scripts/** text eol=lf
+tests/load/*.sh text eol=lf
 infra/terraform/oci/*.tftpl text eol=lf

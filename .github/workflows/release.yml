@@ -27,7 +27,7 @@ jobs:
       tag: ${{ steps.prepare.outputs.tag }}
     steps:
       - name: Checkout main
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: main
           fetch-depth: 0
@@ -36,7 +36,7 @@ jobs:
         run: git fetch --tags --force
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
@@ -70,7 +70,7 @@ jobs:
 
       - name: Upload release notes
         if: steps.prepare.outputs.skip != 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-notes
           path: ${{ steps.prepare.outputs.release_notes_path }}
@@ -89,7 +89,9 @@ jobs:
       force_build_all: true
       frontend_api_url: ${{ vars.NEXT_PUBLIC_API_URL }}
       frontend_google_client_id: ${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID || vars.GOOGLE_OAUTH_CLIENT_ID }}
-    secrets: inherit
+    secrets:
+      NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${{ secrets.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
+      GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
     permissions:
       contents: read
       packages: write
@@ -106,12 +108,12 @@ jobs:
       contents: write
     steps:
       - name: Checkout main
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: main
 
       - name: Download release notes
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release-notes
           path: ${{ runner.temp }}/release-notes
@@ -137,6 +139,49 @@ jobs:
           RELEASE_NOTES_PATH: ${{ steps.notes.outputs.path }}
         run: node .github/scripts/release/publish-github-release.js
 
+  # Roda em paralelo e nao e dependencia do deploy: um teste instavel nao segura a entrega.
+  test-report:
+    name: Test report
+    needs: release
+    if: needs.release.outputs.skip != 'true'
+    uses: ./.github/workflows/test-report.yml
+    permissions:
+      contents: read
+
+  attach-test-report:
+    name: Attach test report to the release
+    needs:
+      - release
+      - publish-github-release
+      - test-report
+    # always(): anexa mesmo com teste falhando, desde que a GitHub Release exista.
+    if: always() && needs.publish-github-release.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download test report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: test-report
+          path: test-report
+
+      - name: Upload to the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release.outputs.tag }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cp test-report/RESUMO.md "test-report-${TAG}.md"
+          (cd test-report && zip -qr "../test-report-${TAG}.zip" .)
+          gh release upload "${TAG}" "test-report-${TAG}.zip" "test-report-${TAG}.md" --clobber
+          # Nome fixo: o selo do README le este arquivo da ultima release.
+          badge="$(find test-report -name coverage-backend.json | head -n 1)"
+          if [ -n "${badge}" ]; then
+            gh release upload "${TAG}" "${badge}" --clobber
+          fi
+
   deploy-production:
     name: Deploy to production
     needs:
@@ -144,6 +189,8 @@ jobs:
       - publish-github-release
     if: needs.release.outputs.skip != 'true'
     runs-on: ubuntu-latest
+    outputs:
+      deployed: ${{ steps.deploy.outputs.deployed }}
     permissions:
       contents: read
     steps:
@@ -166,9 +213,148 @@ jobs:
           fi
 
       - name: Trigger Portainer webhook and run smoke test
+        id: deploy
         env:
           PORTAINER_STACK_WEBHOOK_URL: ${{ secrets.PORTAINER_STACK_WEBHOOK_URL }}
           TAG: ${{ needs.release.outputs.tag }}
           API_HEALTH_URL: https://api.inventariumifpe.me/actuator/health
           FRONTEND_URL: https://inventariumifpe.me/
         run: node .github/scripts/release/deploy-production.js
+
+  publish-badges:
+    name: Publish badges
+    needs:
+      - release
+      - publish-github-release
+      - test-report
+      - deploy-production
+    # always(): atualiza o selo de cobertura mesmo se o deploy falhar, e o de deploy com o resultado real.
+    if: always() && needs.publish-github-release.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # Sem checkout: este job so recebe dados (artefato) e fala com a API; nenhum codigo do repositorio roda aqui.
+      - name: Download test report
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: test-report
+          path: test-report
+
+      - name: Write badges to the badges branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+          DEPLOY_RESULT: ${{ needs.deploy-production.result }}
+          DEPLOYED: ${{ needs.deploy-production.outputs.deployed }}
+        run: |
+          set -euo pipefail
+
+          # O shields.io bloqueia github.com e api.github.com em badge "endpoint"; raw.githubusercontent.com e aceito.
+          put() {
+            local name="$1" file="$2" sha
+            sha="$(gh api "repos/${GH_REPO}/contents/${name}?ref=badges" --jq .sha 2>/dev/null || true)"
+            args=(-X PUT "repos/${GH_REPO}/contents/${name}" -f "message=chore(badges): atualiza ${name} (${TAG})" -f "branch=badges" -f "content=$(base64 -w0 "${file}")")
+            if [ -n "${sha}" ]; then args+=(-f "sha=${sha}"); fi
+            gh api "${args[@]}" > /dev/null
+          }
+
+          # Cobertura: so aceita o formato esperado, o arquivo vem de um artefato.
+          src="$(find test-report -name coverage-backend.json 2>/dev/null | head -n 1 || true)"
+          if [ -n "${src}" ]; then
+            message="$(jq -r '.message' "${src}")"
+            color="$(jq -r '.color' "${src}")"
+            if [[ "${message}" =~ ^[0-9]+(\.[0-9]+)?%$ ]] && [[ "${color}" =~ ^[a-z]+$ ]]; then
+              jq -n --arg m "${message}" --arg c "${color}" '{schemaVersion: 1, label: "cobertura backend", message: $m, color: $c}' > coverage-backend.json
+              put coverage-backend.json coverage-backend.json
+            fi
+          fi
+
+          # Deploy: so quando o deploy realmente foi tentado.
+          if [ "${DEPLOY_RESULT}" = "success" ] && [ "${DEPLOYED}" = "true" ]; then
+            message="${TAG} ok"; color="brightgreen"
+          elif [ "${DEPLOY_RESULT}" = "failure" ]; then
+            message="${TAG} falhou"; color="red"
+          else
+            message=""
+          fi
+          if [ -n "${message}" ]; then
+            jq -n --arg m "${message}" --arg c "${color}" '{schemaVersion: 1, label: "deploy", message: $m, color: $c}' > deploy.json
+            put deploy.json deploy.json
+          fi
+
+  zap-baseline-production:
+    name: OWASP ZAP baseline (production)
+    needs:
+      - release
+      - deploy-production
+    # Só roda se o deploy realmente aconteceu (sem webhook o deploy é ignorado com sucesso).
+    if: needs.release.outputs.skip != 'true' && needs.deploy-production.outputs.deployed == 'true'
+    runs-on: ubuntu-latest
+    # Informativo: um achado do ZAP não deve marcar a release como falha.
+    continue-on-error: true
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      ZAP_IMAGE: ghcr.io/zaproxy/zaproxy:stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - name: frontend
+            url: https://inventariumifpe.me/
+          - name: api
+            url: https://api.inventariumifpe.me/
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Run ZAP baseline (passive scan only)
+        env:
+          TARGET_URL: ${{ matrix.target.url }}
+          TARGET_NAME: ${{ matrix.target.name }}
+        run: |
+          mkdir -p zap-out
+          cp .zap/rules.tsv zap-out/rules.tsv
+          chmod -R a+rwx zap-out
+          # -m 3: spider de no máximo 3 minutos; -I: não falha o job por WARN/FAIL (gate informativo).
+          # User-Agent próprio para o scan ser identificável nos logs do Nginx/WAF.
+          docker run --rm -v "${PWD}/zap-out:/zap/wrk:rw" "${ZAP_IMAGE}" \
+            zap-baseline.py -t "${TARGET_URL}" -m 3 -I \
+            -c rules.tsv -J "${TARGET_NAME}.json" -r "${TARGET_NAME}.html" \
+            -z "-config network.connection.defaultUserAgent=InventariumZAP-Baseline/1.0"
+
+      - name: Convert ZAP report to SARIF
+        if: always() && hashFiles(format('zap-out/{0}.json', matrix.target.name)) != ''
+        env:
+          TARGET_NAME: ${{ matrix.target.name }}
+        run: node .github/scripts/zap/zap-to-sarif.js "zap-out/${TARGET_NAME}.json" "zap-out/${TARGET_NAME}.sarif" .github/workflows/release.yml
+
+      - name: Upload ZAP report to Code Scanning
+        if: always() && hashFiles(format('zap-out/{0}.sarif', matrix.target.name)) != ''
+        uses: github/codeql-action/upload-sarif@9418214df1f2c4b8128c770156c409013b07d6b9 # v3
+        with:
+          sarif_file: zap-out/${{ matrix.target.name }}.sarif
+          category: zap-baseline-${{ matrix.target.name }}
+
+      - name: Upload ZAP reports as artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: zap-baseline-${{ matrix.target.name }}
+          path: |
+            zap-out/*.html
+            zap-out/*.json
+            zap-out/*.sarif
+          retention-days: 14
+          if-no-files-found: warn

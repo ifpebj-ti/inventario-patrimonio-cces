@@ -11,6 +11,7 @@ import clp.inventory.repository.SectorAllocationRepository;
 import clp.inventory.repository.SectorRepository;
 import clp.inventory.repository.UserRepository;
 import clp.inventory.testsupport.TestAccess;
+import clp.inventory.testsupport.TestItems;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import java.time.Duration;
@@ -56,6 +57,8 @@ class ItemValidationE2ETest {
 
   @Autowired TestAccess access;
 
+  @Autowired TestItems testItems;
+
   @Autowired SectorRepository sectorRepository;
 
   @Autowired SectorAllocationRepository sectorAllocationRepository;
@@ -93,6 +96,8 @@ class ItemValidationE2ETest {
     headers.setBearerAuth(
         JWT.create()
             .withIssuer("inventory")
+            .withJWTId(java.util.UUID.randomUUID().toString())
+            .withClaim("ver", 0)
             .withSubject(String.valueOf(user.getId()))
             .withExpiresAt(Instant.now().plus(Duration.ofHours(1)))
             .sign(Algorithm.HMAC256(TEST_SECRET)));
@@ -139,6 +144,7 @@ class ItemValidationE2ETest {
     assertThat(audit.get("status")).isEqualTo("VALIDATED");
     assertThat(audit.get("targetSectorId")).isEqualTo((int) sector.id());
     assertThat(audit.get("actorSectorId")).isEqualTo((int) sector.id());
+    assertThat(audit.get("actorRole")).isEqualTo("MEMBER");
   }
 
   @Test
@@ -162,7 +168,9 @@ class ItemValidationE2ETest {
 
     var audit = (Map<?, ?>) audits(admin, "?itemId=" + item.id()).getBody().get(0);
     assertThat(audit.get("eventType")).isEqualTo("VALIDATION");
+    // Sem setor, mas o papel registra que quem agiu foi um administrador.
     assertThat(audit.get("actorSectorId")).isNull();
+    assertThat(audit.get("actorRole")).isEqualTo("ADMIN");
   }
 
   @Test
@@ -205,6 +213,8 @@ class ItemValidationE2ETest {
     User admin = user(TestAccess.ADMIN);
     Item item = inventoryWithItem(admin, sector(), "ITEM-FINALIZADO");
     long inventoryId = item.inventory().id();
+    // Finalizar exige que nenhum item esteja pendente: o item já está conferido (não localizado).
+    testItems.markAllNotFound(inventoryId);
     assertThat(
             call(admin, HttpMethod.POST, "/inventory/" + inventoryId + "/finalize", Map.class)
                 .getStatusCode())
@@ -249,5 +259,42 @@ class ItemValidationE2ETest {
 
     assertThat(auditsStatus(manager, "?targetSectorId=" + sector().id()))
         .isEqualTo(HttpStatus.FORBIDDEN);
+  }
+
+  @Test
+  void audits_withItemAndSectorTogether_returns400BeforeAnyAccessCheck() {
+    User admin = user(TestAccess.ADMIN);
+    Sector sector = sector();
+    Sector other = sector();
+    Item item = inventoryWithItem(admin, sector, "ITEM-DOIS-FILTROS");
+    validate(admin, item.id());
+    User manager = user(TestAccess.MANAGER);
+    allocate(manager, sector);
+    String both = "?itemId=" + item.id() + "&targetSectorId=" + other.id();
+
+    // Nem o administrador: um dos filtros seria descartado em silêncio.
+    assertThat(auditsStatus(admin, both)).isEqualTo(HttpStatus.BAD_REQUEST);
+    // O setor do filtro é de outro setor que o gestor não vê: 400, e não 200 com o setor ignorado.
+    assertThat(auditsStatus(manager, both)).isEqualTo(HttpStatus.BAD_REQUEST);
+    // Cada filtro sozinho continua valendo.
+    assertThat(auditsStatus(manager, "?itemId=" + item.id())).isEqualTo(HttpStatus.OK);
+    assertThat(auditsStatus(manager, "?targetSectorId=" + sector.id())).isEqualTo(HttpStatus.OK);
+  }
+
+  @Test
+  void audits_readOnlyRoleReadsTheAuditOfItsOwnSectorOnly() {
+    User admin = user(TestAccess.ADMIN);
+    Sector sector = sector();
+    Item item = inventoryWithItem(admin, sector, "ITEM-CONSULTA-AUDITORIA");
+    validate(admin, item.id());
+    User reader = user(TestAccess.CONSULT);
+    allocate(reader, sector);
+
+    // Consulta serve também ao papel de auditor: lê a auditoria do próprio setor, nunca a de outro.
+    assertThat(auditsStatus(reader, "?itemId=" + item.id())).isEqualTo(HttpStatus.OK);
+    assertThat(auditsStatus(reader, "?targetSectorId=" + sector.id())).isEqualTo(HttpStatus.OK);
+    assertThat(auditsStatus(reader, "?targetSectorId=" + sector().id()))
+        .isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(auditsStatus(reader, "")).isEqualTo(HttpStatus.FORBIDDEN);
   }
 }

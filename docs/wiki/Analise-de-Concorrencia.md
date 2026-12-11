@@ -4,6 +4,12 @@ Este documento registra uma análise comparativa inicial do Inventarium em rela�
 
 O objetivo não e apontar uma única solucao vencedora, mas entender onde o Inventarium se posiciona melhor: uma ferramenta academica, simples de operar, integrada ao fluxo do IFPE, com foco em tombamento, inventário patrimonial, leitura por QR Code/código de barras e documentação versionada.
 
+## O Produto
+
+<img src="./assets/logo.png" alt="Logotipo do Inventarium: etiqueta e prancheta brancas sobre fundo azul" width="96">
+
+**Inventarium** — inventário patrimonial simples, feito para a conferência em campo.
+
 ## Escopo da Análise
 
 Foram considerados concorrentes diretos e indiretos:
@@ -50,14 +56,23 @@ O diferencial principal não está em competir com suites administrativas comple
 
 ## Lacunas Atuais Frente ao Mercado
 
-| Lacuna | Impacto | Possivel evolucao |
+Já entregues desde a primeira versão desta análise: auditoria, permissões por setor, leitura de código no celular, backup e observabilidade.
+
+| Lacuna | Impacto | Possível evolução |
 | --- | --- | --- |
-| Auditoria funcional limitada | Dificulta comprovar quem alterou, validou, exportou ou enviou dados. | Registrar eventos de criação, edição, validação, exportação, geração de PDF e envio de e-mail. |
-| Permissões ainda simples | Pode limitar uso por setores, campus, perfis e responsabilidades diferentes. | Criar modelo de papeis e ownership por usuário, setor ou unidade. |
-| Fluxos de transferencia e acautelamento ausentes | O sistema apoia inventário, mas não cobre todo o ciclo administrativo de patrimônio. | Avaliar se esses fluxos pertencem ao escopo do Inventarium ou se devem permanecer em sistema institucional. |
-| Mobile em evolucao | A operação em campo e uma vantagem esperada, mas precisa estar madura e alinhada a API. | Priorizar leitura, consulta, validação e sincronizacao ergonomica. |
-| Observabilidade e backup ainda não documentados em profundidade | A operação em produção exigirá confiabilidade maior. | Documentar logs, métricas, backup, restauração e rotina operacional. |
-| Integração institucional ainda indefinida | Pode haver retrabalho se o Inventarium precisar trocar dados com sistemas oficiais. | Mapear necessidades de importação/exportação e contratos de integração. |
+| Sem uso offline | Conferência depende de conexão no local | Guardar as leituras e sincronizar depois |
+| Sem fotos ou anexos do bem | Menos evidência da situação encontrada | Anexar foto na conferência |
+| Fluxos de transferência e acautelamento ausentes | Não cobre todo o ciclo patrimonial | Avaliar se pertencem ao escopo |
+| Sem integração com sistemas institucionais | A troca de dados é por planilha | Mapear contratos de importação e exportação |
+| Auditoria sem tela de consulta completa | Parte das trilhas só é vista no banco | Relatórios de auditoria na interface |
+| Sem alta disponibilidade | Cada deploy interrompe o serviço por instantes | Deploy sem interrupção |
+
+## Oportunidades Percebidas
+
+- Complementar o sistema institucional na etapa que ele atende menos: a coleta em campo.
+- Usar o celular que o servidor já tem, sem comprar coletores.
+- Entregar rastreabilidade (quem conferiu, onde e quando) como evidência para auditoria.
+- Ser adaptável a outros campi, por ter código aberto e infraestrutura reproduzível.
 
 ## Recomendacoes
 
@@ -80,3 +95,4 @@ O diferencial principal não está em competir com suites administrativas comple
 | Versão | Data | Descrição |
 | --- | --- | --- |
 | 1.0 | 2026-09-15 | Criação da análise de concorrência com comparativo inicial e recomendacoes de posicionamento. |
+| 1.1 | 2026-12-08 | Nome e logotipo, lacunas atualizadas e oportunidades. |
