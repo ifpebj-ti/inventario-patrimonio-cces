@@ -100,4 +100,22 @@ class ApiExceptionHandlerTest {
       assertThat(problem.getDetail()).doesNotContain("Row was updated").doesNotContain("deadlock");
     }
   }
+
+  @Test
+  void aCauseChainThatPointsBackToItselfDoesNotLoopForever() {
+    var cyclic =
+        new RuntimeException("ciclo") {
+          @Override
+          public synchronized Throwable getCause() {
+            return this;
+          }
+        };
+
+    assertThat(handler.handleUnexpected(cyclic, request).getStatus()).isEqualTo(500);
+    assertThat(
+            handler
+                .handleDataIntegrity(new DataIntegrityViolationException("x", cyclic), request)
+                .getStatus())
+        .isEqualTo(500);
+  }
 }

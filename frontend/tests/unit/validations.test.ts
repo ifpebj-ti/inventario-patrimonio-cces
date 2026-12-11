@@ -78,3 +78,37 @@ test('inventário: nome ausente, data no passado e formato inválido', () => {
     ).includes('Informe uma data válida'),
   )
 })
+
+test('tipos errados caem na mensagem padrão do zod, sem a mensagem de campo ausente', () => {
+  // Só `undefined` ganha a mensagem de "ausente"; qualquer outro tipo errado usa a do zod.
+  const naoEAusente = (msgs: string[], ausente: string) =>
+    msgs.length > 0 && !msgs.includes(ausente)
+
+  assert.ok(
+    naoEAusente(messages(emailSchema.safeParse(123)), 'Insira seu e-mail'),
+  )
+  assert.ok(
+    naoEAusente(
+      messages(loginSchema.safeParse({ username: 1, password: 2 })),
+      'Informe o usuário',
+    ),
+  )
+  assert.ok(
+    naoEAusente(
+      messages(loginSchema.safeParse({ username: 1, password: 2 })),
+      'Informe a senha',
+    ),
+  )
+
+  const inventario = messages(
+    inventorySchema.safeParse({
+      name: 123,
+      description: null,
+      plannedEndDate: 123,
+      sectorId: 'abc',
+    }),
+  )
+  assert.ok(naoEAusente(inventario, 'Insira o nome do inventário'))
+  assert.ok(naoEAusente(inventario, 'Informe a data prevista de finalização'))
+  assert.ok(inventario.includes('Selecione o setor responsável'))
+})

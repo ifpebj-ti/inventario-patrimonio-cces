@@ -189,6 +189,17 @@ docker build --platform linux/arm64 ./backend
 
 Limitações: uma nova dependência com binário nativo fora do escopo `@img` precisa ser copiada também pelo estágio `native-deps`.
 
+### Imagens de tags antigas (backfill)
+
+Doze tags foram publicadas sem imagem no GHCR (`v0.1.0`, `v0.2.1`, `v1.0.0`, `v2.0.0`, `v3.0.0`, `v4.0.0`, `v4.0.1`, `v4.1.0`, `v6.0.0`, `v7.1.0`, `v8.6.0` e `v8.6.1`). O workflow `Backfill container images` ([backfill-images.yml](../../.github/workflows/backfill-images.yml)) reconstrói a imagem de uma delas a partir da própria tag.
+
+- Disparo manual (`Actions` > `Backfill container images`), só a partir da `main`, com uma tag escolhida na lista fixa e aprovação do ambiente `image-backfill`.
+- Publica só `inventarium-front:<tag>` e `inventarium-back:<tag>`. Nunca publica `latest` (o webhook de deploy usa essa tag) e recusa uma tag que já existe no GHCR.
+- Por padrão constrói só `linux/amd64`: os `Dockerfile` anteriores à `v8.6.2` ainda usam QEMU no `arm64`, o que travou a `v8.6.1`.
+- O Trivy bloqueia segredos sempre e vulnerabilidades `HIGH`/`CRITICAL` nas dependências, a menos que `allow_vulnerabilities` seja marcado; nesse caso o relatório fica no artifact `trivy-backfill-<tag>` e a publicação é registrada como decisão explícita.
+- Ao final confere as duas imagens com `docker buildx imagetools inspect` e troca, na GitHub Release, a frase "Não há imagem no GHCR para esta tag." por "Imagem reconstruída em AAAA-MM-DD a partir desta tag".
+- A imagem é reconstruída hoje, com as camadas-base de hoje: não é byte a byte a de quando a tag foi criada. O rótulo `org.opencontainers.image.description` registra a data da reconstrução.
+
 ## Direção Desejada
 
 A esteira ainda não faz deploy automático de ambiente nem rollback operacional completo. O desenho abaixo mostra a direção desejada sem dizer que tudo isso já existe.

@@ -41,3 +41,8 @@ test('formatMoney: formata em reais e não quebra sem valor', () => {
   assert.equal(formatMoney(1234.5).replace(/\s/g, ' '), 'R$ 1.234,50')
   assert.equal(formatMoney(undefined), '—')
 })
+
+test('parseMoney: número gigante demais para representar não vira valor', () => {
+  assert.equal(parseMoney('9'.repeat(400)), null)
+  assert.equal(parseMoney(Number.POSITIVE_INFINITY), null)
+})
