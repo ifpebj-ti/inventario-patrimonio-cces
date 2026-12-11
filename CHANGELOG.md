@@ -6,6 +6,10 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 ## [Unreleased]
 
+### Changed
+
+- CI: ESLint e Spotless deixam de ser informativos, e os testes do frontend, o ESLint e o scan ativo do ZAP passam a ser checks obrigatórios do ruleset da `main`. O `dast.yml` passa a rodar em todo PR e decide no job se precisa escanear.
+
 ### Added
 
 - CI: workflow manual `Backfill container images`, que reconstrói no GHCR a imagem de uma tag publicada sem ela (as 12 tags listadas na Esteira de CI/CD). Não publica `latest`, não sobrescreve tag existente e passa pelos scans do Trivy.

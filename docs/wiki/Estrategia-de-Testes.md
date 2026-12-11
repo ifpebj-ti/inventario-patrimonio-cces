@@ -68,7 +68,7 @@ A maior parte da confiança do backend vem dos E2E com banco real, que passam po
 | SAST | Semgrep | PR para `main` | Sim (`Semgrep SAST`) |
 | Dependências e imagens | Trivy, Dependabot | PR, release e semanal | Sim para `HIGH` e `CRITICAL` (Trivy) |
 | Análise de código | CodeQL | PR e `main` | Aparece no PR |
-| DAST ativo da API | OWASP ZAP em stack efêmero | Semanal, manual e PR de backend | Sim, para regras de injeção e execução remota ([ADR 0012](https://github.com/ifpebj-ti/inventario-patrimonio-cces/blob/main/docs/architecture/adr/0012-gate-bloqueante-no-scan-ativo-do-zap.md)); não é check obrigatório |
+| DAST ativo da API | OWASP ZAP em stack efêmero | Semanal, manual e PR de backend | Sim, para regras de injeção e execução remota ([ADR 0012](https://github.com/ifpebj-ti/inventario-patrimonio-cces/blob/main/docs/architecture/adr/0012-gate-bloqueante-no-scan-ativo-do-zap.md)); é check obrigatório |
 | DAST passivo em produção | OWASP ZAP baseline | Fim de cada release | Não (informativo) |
 
 Detalhes do ZAP em [DAST com OWASP ZAP](./DAST-com-OWASP-ZAP) e dos gates em [Esteira de CI/CD](./Esteira-de-CI-CD).
@@ -119,11 +119,14 @@ No Linux e no macOS, use `./gradlew`. Em CI o Playwright usa Chromium, 1 worker 
 | `Secret scan` | Nenhum segredo no código |
 | `Commit messages` | Conventional Commits |
 | `Validate linked issue and release type` | Issue vinculada e tipo de release |
-| `Backend format and tests` | Testes do backend e cobertura de pelo menos 90% de linhas e de ramos (só roda quando o backend muda) |
+| `Backend format and tests` | Formatação (Spotless), testes do backend e cobertura de pelo menos 90% de linhas e de ramos |
+| `Frontend lint` | Nenhum erro do ESLint |
+| `Frontend spreadsheet tests` | Testes unitários e de tela do frontend, com a cobertura acima do piso |
+| `OWASP ZAP API scan (ephemeral stack)` | Nenhuma regra `FAIL` do ZAP (injeção, execução remota, leitura de arquivos) |
 | `Trivy container and dependency scans / Container images` | Sem `HIGH` ou `CRITICAL` |
 | `Semgrep SAST` | Sem achados do Semgrep |
 
-Os testes do frontend e do ZAP rodam em PRs que mudam as respectivas áreas, mas **não** são checks obrigatórios (workflow filtrado por caminho não pode ser obrigatório sem travar os demais PRs). O revisor deve olhar o resultado antes do merge.
+Os checks de backend, frontend e ZAP só executam quando a área deles muda; nos demais PRs aparecem como *skipped*, que o GitHub conta como concluído. O filtro fica no job, não no workflow, porque um workflow que nem inicia deixaria o check obrigatório pendente para sempre.
 
 **Saída de uma release:** após o merge, o workflow `Release` reconstrói as imagens, repete os scans e só publica no GHCR se passarem. Em seguida roda o `Test report` (seção 10) e o ZAP passivo em produção.
 
@@ -250,7 +253,6 @@ Quem altera comportamento escreve ou atualiza o teste no mesmo PR; PR sem teste 
 | Exportação e fórmulas | A planilha é XLSX com células de texto (Apache POI), então valores começando por `=` não viram fórmula; não há teste que prove isso |
 | Testes de carga | Um gerador, um usuário e só operações sem gravação; o ponto de ruptura não foi atingido ([relatório](./Relatorio-de-Testes-de-Carga)) |
 | Navegador | CI usa Chromium e o Windows usa Edge; Firefox e Safari não são testados |
-| Check do ZAP | Não é obrigatório no ruleset |
 
 ## Histórico
 
@@ -262,3 +264,4 @@ Quem altera comportamento escreve ou atualiza o teste no mesmo PR; PR sem teste 
 | 2.1 | 2026-12-08 | Execução dos testes de carga em produção e link para o relatório. |
 | 2.2 | 2026-12-11 | Gate do backend em 90% de linhas e de ramos; selo de cobertura de ramos. |
 | 2.3 | 2026-12-11 | Cobertura do frontend inteiro (unitários e telas), com gate em catraca e selos. |
+| 2.4 | 2026-12-11 | ESLint, Spotless, testes do frontend e ZAP passam a bloquear o merge. |
