@@ -74,6 +74,26 @@ A análise completa está na [Modelagem de Ameaças](./Modelagem-de-Ameacas), e 
 | Autorização por setor | Cada pessoa tem um cargo **em cada setor**. O servidor confere o cargo em toda leitura, alteração, exportação e envio; esconder o botão na tela não basta. Há testes que tentam acessar dados de outro setor e precisam ser recusados |
 | Menor privilégio | Operador e Consulta não exportam a planilha, que traz responsável e valor dos bens |
 
+#### Troca da senha local
+
+A senha local existe só para a conta de administração do sistema e para as contas de teste. Quem entra pelo Google não tem senha no Inventarium. Por isso **não há tela nem rota para a própria pessoa trocar a senha**: é uma decisão de projeto, não uma lacuna.
+
+A troca é um procedimento de operação:
+
+1. Defina o novo valor de `SYSTEM_ADMIN_PASSWORD` (mínimo de 12 caracteres) e reinicie o backend. Ao subir, o servidor compara com a senha atual e, se for outra, grava o novo hash (BCrypt).
+2. **Todas as sessões abertas da conta deixam de valer** no mesmo momento. É assim que se corta uma sessão roubada da conta de sistema, que a gestão não enxerga nem desativa. Reiniciar com a mesma senha não encerra nada.
+3. Senha vazia **desliga** o login por senha e também encerra as sessões. Senha com menos de 12 caracteres não cria nem altera a conta; o backend só registra um erro no log.
+
+Evidência nos testes automatizados (`backend/src/test/java/clp/inventory/auth`):
+
+| Comportamento | Teste |
+| --- | --- |
+| Depois da troca, só a senha nova funciona | `SystemAdminLoginE2ETest.initializer_passwordRotation_onlyNewPasswordWorks` |
+| A troca encerra todas as sessões da conta | `SessionRevocationE2ETest.systemAccountPasswordChange_endsEverySessionOfTheAccount` |
+| Reiniciar com a mesma senha mantém as sessões | `SessionRevocationE2ETest.systemAccountStartup_withTheSamePassword_keepsSessions` |
+| Senha vazia desliga o login e encerra as sessões | `SystemAdminLoginE2ETest.initializer_blankPassword_disablesPasswordLoginButKeepsAccount` e `SessionRevocationE2ETest.systemAccountPasswordLoginDisabled_endsItsSessions` |
+| Senha curta não cria a conta | `SystemAdminLoginE2ETest.initializer_shortPassword_doesNotCreateAccount` |
+
 ### 2.2 Dados e arquivos
 
 | Controle | Como funciona |

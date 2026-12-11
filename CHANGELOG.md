@@ -19,6 +19,7 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 - Relatório dos testes de carga em produção (gráficos e alertas), requisito de desempenho RNF-11 e diagramas C4 com o Load Balancer e o WAF.
 - Documentação da Segunda Unidade revisada: modelo de dados, guias de execução, visão, concorrência, segurança e privacidade, manual, DAST, estratégia de testes, README e `.env.example`.
+- Guia de Segurança e Privacidade: seção "Troca da senha local" com o procedimento (`SYSTEM_ADMIN_PASSWORD` e reinício), o encerramento das sessões, as regras de tamanho, a decisão de não haver troca pela própria pessoa e os testes que provam cada comportamento.
 
 ## [v8.8.5] - 2026-12-08
 
