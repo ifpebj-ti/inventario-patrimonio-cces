@@ -132,7 +132,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       # Testes unitarios e de tela com cobertura; falha se ela cair abaixo do piso
-      # (frontend/tests/coverage/thresholds.json).
+      # (frontend/tests/coverage-tools/thresholds.json).
       - name: Run frontend tests and coverage gate
         run: npm run test:coverage:all
 

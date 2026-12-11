@@ -1,9 +1,9 @@
 // `test` dos specs: igual ao do Playwright e, quando COVERAGE=1, guarda o JavaScript executado no
-// navegador para o relatório de cobertura (tests/coverage/run.cjs).
+// navegador para o relatório de cobertura (tests/coverage-tools/run.cjs).
 import { test as base } from '@playwright/test'
 import MCR from 'monocart-coverage-reports'
 
-import options from '../coverage/options.cjs'
+import options from '../coverage-tools/options.cjs'
 
 export { expect } from '@playwright/test'
 export type { Locator, Page, Request, Route } from '@playwright/test'

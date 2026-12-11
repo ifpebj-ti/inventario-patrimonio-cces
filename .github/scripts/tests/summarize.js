@@ -64,7 +64,7 @@ function readJaCoCo(target) {
   return { line: percent("LINE"), branch: percent("BRANCH") };
 }
 
-// "json-summary" do istanbul, gerado por frontend/tests/coverage/run.cjs.
+// "json-summary" do istanbul, gerado por frontend/tests/coverage-tools/run.cjs.
 function readCoverageSummary(file) {
   if (!fs.existsSync(file)) return null;
   const { total } = JSON.parse(fs.readFileSync(file, "utf8"));

@@ -31,9 +31,9 @@ npm run test:coverage:all -- item-notes.spec.ts
 | Peça | Papel |
 | --- | --- |
 | `tests/e2e/fixtures.ts` | O `test` usado pelos specs. Com `COVERAGE=1`, guarda o JavaScript que o navegador executou |
-| `tests/coverage/run.cjs` | Roda unitários e Playwright, junta as duas medições e aplica o gate |
-| `tests/coverage/options.cjs` | Configuração do `monocart-coverage-reports`; todo arquivo de `src` entra na conta |
-| `tests/coverage/thresholds.json` | Piso do gate |
+| `tests/coverage-tools/run.cjs` | Roda unitários e Playwright, junta as duas medições e aplica o gate |
+| `tests/coverage-tools/options.cjs` | Configuração do `monocart-coverage-reports`; todo arquivo de `src` entra na conta |
+| `tests/coverage-tools/thresholds.json` | Piso do gate |
 
 **Spec novo:** importe `test` e `expect` de `./fixtures`, não de `@playwright/test`. Um teste dos scripts (`npm run test:github`) reprova se algum spec esquecer.
 

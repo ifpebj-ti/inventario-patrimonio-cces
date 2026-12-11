@@ -10,7 +10,7 @@
     "test:e2e": "playwright test",
     "test:unit": "node --test tests/unit/*.test.ts",
     "test:coverage": "node -e \"require('fs').mkdirSync('coverage',{recursive:true})\" && node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info tests/unit/*.test.ts",
-    "test:coverage:all": "node tests/coverage/run.cjs"
+    "test:coverage:all": "node tests/coverage-tools/run.cjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",

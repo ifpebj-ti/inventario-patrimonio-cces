@@ -186,7 +186,7 @@ O `Test report` roda logo após o merge em `main`, sem bloquear o deploy. Mais d
 | Meta da Unidade 2 | Acima de 90% (o backend atende em linhas e em ramos, e o gate impede que caia abaixo disso) |
 | Selos no README | Linhas e ramos do backend, atualizados a cada release |
 | Frontend (todo o `frontend/src`, 116 arquivos), medido em 11/12/2026 | **84,9%** das linhas e **74,6%** dos ramos (unitários e telas juntos) |
-| Gate do frontend | Piso de 84% de linhas e 74% de ramos (`frontend/tests/coverage/thresholds.json`), que sobe com os testes novos até 90% |
+| Gate do frontend | Piso de 84% de linhas e 74% de ramos (`frontend/tests/coverage-tools/thresholds.json`), que sobe com os testes novos até 90% |
 
 O frontend é medido no navegador (cobertura V8 do Chromium durante o Playwright) somado aos testes unitários, com `monocart-coverage-reports`. Todo arquivo de `src` entra na conta, inclusive o que nenhum teste carrega. Para ver: `npm run test:coverage:all` em `frontend/` (Node 22 ou superior) e abrir `frontend/coverage/all/index.html`. As lacunas e o caminho até os 90% estão em [cobertura do frontend](https://github.com/ifpebj-ti/inventario-patrimonio-cces/blob/main/docs/frontend-cobertura.md).
 

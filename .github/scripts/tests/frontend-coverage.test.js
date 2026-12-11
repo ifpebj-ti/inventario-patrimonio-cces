@@ -5,7 +5,7 @@ const test = require("node:test");
 
 const root = path.resolve(__dirname, "../../..");
 const read = (file) => readFileSync(path.join(root, file), "utf8").replace(/\r\n/g, "\n");
-const { checkThresholds } = require("../../../frontend/tests/coverage/gate.cjs");
+const { checkThresholds } = require("../../../frontend/tests/coverage-tools/gate.cjs");
 
 const summary = (lines, branches) => ({ total: { lines: { pct: lines }, branches: { pct: branches } } });
 
@@ -25,7 +25,7 @@ test("reprova quando o relatorio nao traz a metrica", () => {
 });
 
 test("o piso versionado nunca passa da meta de 90%", () => {
-  const thresholds = JSON.parse(read("frontend/tests/coverage/thresholds.json"));
+  const thresholds = JSON.parse(read("frontend/tests/coverage-tools/thresholds.json"));
 
   for (const metric of ["lines", "branches"]) {
     assert.ok(thresholds[metric] > 0 && thresholds[metric] <= 90, metric);

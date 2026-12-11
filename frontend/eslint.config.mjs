@@ -78,7 +78,7 @@ const eslintConfig = [
   },
   {
     // Os scripts .cjs de cobertura são CommonJS: require é o jeito de importar.
-    files: ['tests/coverage/*.cjs'],
+    files: ['tests/coverage-tools/*.cjs'],
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
 ]
