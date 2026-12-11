@@ -85,20 +85,17 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Run unit tests
-        run: mkdir -p test-reports && node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-reports/unit.xml tests/unit/*.test.ts
-
       - name: Install browser
         run: npx playwright install --with-deps chromium
 
-      - name: Run end-to-end tests
-        run: npm run test:e2e
+      - name: Run frontend tests and coverage gate
+        run: npm run test:coverage:all
 
       - name: Summarize frontend results
         if: always()
         run: |
           mkdir -p test-reports
-          node ../.github/scripts/tests/summarize.js --title "Frontend (commit $(git rev-parse --short HEAD))"             --suite "Unitários=test-reports/unit.xml"             --suite "Ponta a ponta=test-reports/e2e.xml" > test-reports/RESUMO-2-frontend.md
+          node ../.github/scripts/tests/summarize.js --title "Frontend (commit $(git rev-parse --short HEAD))"             --suite "Unitários=test-reports/unit.xml"             --suite "Ponta a ponta=test-reports/e2e.xml" --frontend-coverage coverage/all/coverage-summary.json --badge test-reports/coverage-frontend.json --badge-branches test-reports/coverage-frontend-branches.json > test-reports/RESUMO-2-frontend.md
 
       - name: Upload frontend results
         if: always()
@@ -108,6 +105,7 @@ jobs:
           path: |
             frontend/test-reports
             frontend/playwright-report
+            frontend/coverage/all
           retention-days: 14
           if-no-files-found: warn
 

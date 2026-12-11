@@ -109,3 +109,20 @@ test("o selo de ramos e gerado, anexado, publicado e exibido no README", () => {
   assert.match(job(release, "publish-badges"), /coverage-backend-branches/);
   assert.ok(read("README.md").includes("badges%2Fcoverage-backend-branches.json"));
 });
+
+test("a CI mede a cobertura do frontend com o gate", () => {
+  assert.match(job(read(".github/workflows/quality.yml"), "frontend-tests"), /npm run test:coverage:all/);
+  assert.match(job(read(".github/workflows/test-report.yml"), "frontend"), /npm run test:coverage:all/);
+});
+
+test("os selos do frontend sao gerados, publicados e exibidos no README", () => {
+  const report = job(read(".github/workflows/test-report.yml"), "frontend");
+  const readme = read("README.md");
+
+  for (const name of ["coverage-frontend.json", "coverage-frontend-branches.json"]) {
+    assert.ok(report.includes(name), name);
+    assert.ok(job(release, "attach-test-report").includes(name), name);
+    assert.ok(job(release, "publish-badges").includes(name), name);
+    assert.ok(readme.includes(`badges%2F${name}`), name);
+  }
+});

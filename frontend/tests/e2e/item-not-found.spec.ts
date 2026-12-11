@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
 // Situação do item (pendente, verificado, não localizado). O back-end autoriza de fato (testes em
 // Java); aqui conferimos o que a interface mostra e envia.

@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from '@playwright/test'
+import { expect, test, type Page, type Route } from './fixtures'
 
 const csv =
   'Código;Descrição;Responsável;Valor;Sala;Observações\n001;Monitor;TI;750,00;Sala 1;Bom\n'

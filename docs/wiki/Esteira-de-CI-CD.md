@@ -98,7 +98,7 @@ Os checks aparecem separadamente na interface do GitHub porque cada job represen
 | `Quality / Secret scan` | Procura segredos versionados com Secretlint. | Sim |
 | `Quality / Commit messages` | Valida o padrão dos commits de PRs humanos. | Sim |
 | `Quality / Backend format and tests` | Executa Spotless como aviso temporário, os testes do backend e o gate de cobertura (mínimo de 90% em linhas e em ramos). | Sim, se os testes falharem ou a cobertura ficar abaixo de 90% |
-| `Quality / Frontend spreadsheet tests` | Executa os testes unitários e os E2E do frontend com Playwright, que usam API simulada. | Sim, se os testes falharem |
+| `Quality / Frontend spreadsheet tests` | Executa os testes unitários e os E2E do frontend (Playwright, com API simulada), mede a cobertura de todo o `src` e aplica o piso de `frontend/tests/coverage-tools/thresholds.json`. | Sim, se os testes falharem ou a cobertura cair abaixo do piso |
 | `Quality / Frontend lint` | Executa ESLint; hoje passa sem erros, mas ainda é informativo: uma falha gera aviso e não bloqueia o merge. | Não |
 | `Security scans / Semgrep SAST` | Executa SAST (`p/default`, imagem fixada por versão e digest) em `backend/src`, `frontend/src` e `.github`; qualquer achado reprova o job. | Sim, quando marcado como obrigatório no ruleset `Protect main` |
 | `Security scans / Trivy container and dependency scans` | Faz scan de segredos, dependências e imagens construídas no runner quando a mudança afeta fontes de imagem. | Sim para segredos, falha operacional e vulnerabilidades `HIGH`/`CRITICAL` |
@@ -130,13 +130,14 @@ Relatórios brutos não devem ser commitados a cada execução. Eles são dados 
 | **Deploy** | Arquivo `deploy.json` da branch `badges` | A cada release: `vX.Y.Z ok` (verde) ou `vX.Y.Z falhou` (vermelho) |
 | **Cobertura do backend (linhas)** | Arquivo `coverage-backend.json` da branch `badges` | A cada release, com a cobertura de linhas do JaCoCo |
 | **Cobertura do backend (ramos)** | Arquivo `coverage-backend-branches.json` da branch `badges` | A cada release, com a cobertura de ramos do JaCoCo |
+| **Cobertura do frontend (linhas e ramos)** | Arquivos `coverage-frontend.json` e `coverage-frontend-branches.json` da branch `badges` | A cada release, com a cobertura de unitários e telas |
 | **DAST** | Último scan ativo do OWASP ZAP agendado na `main` | Toda segunda-feira |
 
 **Por que há uma branch `badges`.** O shields.io bloqueia `github.com` e `api.github.com` como origem de um selo `endpoint` (o erro é *custom badge: domain is blocked*), mas aceita `raw.githubusercontent.com`. Por isso o job `publish-badges` do `release.yml` grava os arquivos JSON na branch `badges`, pela API de conteúdo do GitHub, sem checkout e sem executar código do repositório. A branch não é protegida pelo ruleset da `main` e guarda só os arquivos dos selos. O job valida o formato dos valores de cobertura lidos do artefato antes de gravar.
 
 **Por que Quality e Security scans não aparecem.** Esses workflows rodam só em pull request; o selo de workflow olha a `main`, onde nunca há execução, e mostra "no status". O resultado deles já é exigido para o merge.
 
-Limitações: o selo de cobertura e o de deploy refletem a **última release**, não a `main` em andamento; se os testes falharem na release, o relatório do JaCoCo não é gerado e o selo de cobertura mantém o valor anterior. O frontend ainda não tem medição de cobertura. Para recriar a branch, publique uma release ou grave os JSON manualmente na branch `badges`.
+Limitações: o selo de cobertura e o de deploy refletem a **última release**, não a `main` em andamento; se os testes falharem na release, o relatório do JaCoCo não é gerado e o selo de cobertura mantém o valor anterior. Para recriar a branch, publique uma release ou grave os JSON manualmente na branch `badges`.
 
 ## Relatórios de Teste
 
@@ -144,7 +145,7 @@ Os resultados dos testes ficam visíveis em três lugares, como já acontece com
 
 | Onde | O que tem | Quando | Retenção |
 | --- | --- | --- | --- |
-| Resumo da execução (aba *Summary* do workflow) | Tabela com testes, falhas, ignorados, tempo e cobertura do backend | Em `Quality` e `Infra CI`, a cada PR que roda a suíte | A mesma da execução |
+| Resumo da execução (aba *Summary* do workflow) | Tabela com testes, falhas, ignorados, tempo e cobertura do backend e do frontend | Em `Quality` e `Infra CI`, a cada PR que roda a suíte | A mesma da execução |
 | Artefatos `backend-test-report`, `backend-coverage-report`, `frontend-test-report`, `scripts-test-report` | HTML do JUnit/JaCoCo, HTML do Playwright e XML JUnit | Mesmo momento, também quando o teste passa | 14 dias |
 | Assets da GitHub Release: `test-report-vX.Y.Z.zip` e `.md` | Todas as suítes rodadas na `main` logo após o merge; o resumo registra o commit | A cada release | Permanente |
 
@@ -160,7 +161,7 @@ Para gerar localmente, na raiz do repositório:
 node .github/scripts/tests/summarize.js --suite "Backend=backend/build/test-results/test" --jacoco backend/build
 ```
 
-Limitações: o workflow não aceita uma ref como entrada (evita executar código não revisado em contexto privilegiado), então um merge feito nos minutos entre a tag e o teste entraria no relatório; o frontend não mede cobertura; como os testes da release rodam na mesma execução, a próxima release só começa depois deles (fila `release-main`).
+Limitações: o workflow não aceita uma ref como entrada (evita executar código não revisado em contexto privilegiado), então um merge feito nos minutos entre a tag e o teste entraria no relatório; como os testes da release rodam na mesma execução, a próxima release só começa depois deles (fila `release-main`).
 
 ## Changelog e Imagens Multi-Arquitetura
 
@@ -224,7 +225,7 @@ flowchart TD
 | --- | --- |
 | Deploy em VM | O job `deploy-production` aciona o webhook do Portainer a cada release. A release publica cada imagem como `vX.Y.Z` e `latest`; a stack usa `latest` e o webhook não recebe parâmetros. Sem o secret `PORTAINER_STACK_WEBHOOK_URL` ele é ignorado e o deploy segue manual. |
 | Evidência de ambiente | O mesmo job faz um smoke test (`/actuator/health` da API e a página inicial) por até 5 minutos; ele não prova qual versão subiu. |
-| Cobertura de testes | O job do backend executa o gate de 90% de cobertura de linhas e de ramos (`jacocoTestCoverageVerification`) e publica o relatório do JaCoCo como artefato `backend-coverage-report`. O frontend tem testes unitários e E2E na CI, mas a cobertura dele não é medida. Detalhes em [Estratégia de Testes](./Estrategia-de-Testes). |
+| Cobertura de testes | O job do backend executa o gate de 90% de cobertura de linhas e de ramos (`jacocoTestCoverageVerification`) e publica o relatório do JaCoCo como artefato `backend-coverage-report`. O frontend mede a cobertura de unitários e telas, com piso de 84% de linhas e 74% de ramos que sobe até 90%. Detalhes em [Estratégia de Testes](./Estrategia-de-Testes). |
 | Observabilidade | Logs, métricas, alertas e dashboards ainda não estão fechados como artefato de infraestrutura. |
 | Rollback operacional | O rollback deve usar a troca para uma tag versionada anterior, mas o procedimento operacional ainda precisa ser consolidado. |
 | Vulnerabilidades abertas | A evidência vem das abas Security/Dependabot e Security/Code scanning do GitHub, não apenas dos arquivos versionados. |

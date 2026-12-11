@@ -21,6 +21,14 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 - Documentação da Segunda Unidade revisada: modelo de dados, guias de execução, visão, concorrência, segurança e privacidade, manual, DAST, estratégia de testes, README e `.env.example`.
 - Guia de Segurança e Privacidade: seção "Troca da senha local" com o procedimento (`SYSTEM_ADMIN_PASSWORD` e reinício), o encerramento das sessões, as regras de tamanho, a decisão de não haver troca pela própria pessoa e os testes que provam cada comportamento.
 
+## [v8.8.11] - 2026-12-11
+
+### Added
+
+- CI: cobertura de **todo** o frontend (116 arquivos), somando os testes unitários e os de tela (`npm run test:coverage:all`). Primeira medição: 84,9% das linhas e 74,6% dos ramos.
+- CI: gate em catraca no frontend: o PR falha se a cobertura cair abaixo de 84% de linhas ou 74% de ramos; o piso sobe com os testes novos até 90%.
+- README: selos de cobertura de linhas e de ramos do frontend.
+
 ## [v8.8.10] - 2026-12-11
 
 ### Changed

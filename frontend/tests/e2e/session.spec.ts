@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Request } from '@playwright/test'
+import { expect, test, type Page, type Request } from './fixtures'
 
 // Sair da conta encerra a sessão no servidor (POST /auth/logout com o token da sessão) e só depois
 // apaga o cookie. O back-end recusa o token encerrado (testes em Java); aqui conferimos o que o

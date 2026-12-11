@@ -128,21 +128,21 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Test form validations
-        run: mkdir -p test-reports && node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-reports/unit.xml tests/unit/*.test.ts
-
       - name: Install browser
         run: npx playwright install --with-deps chromium
 
-      - name: Test spreadsheet workflow
-        run: npm run test:e2e
+      # Testes unitarios e de tela com cobertura; falha se ela cair abaixo do piso
+      # (frontend/tests/coverage-tools/thresholds.json).
+      - name: Run frontend tests and coverage gate
+        run: npm run test:coverage:all
 
       - name: Summarize frontend tests
         if: always()
         run: |
           node ../.github/scripts/tests/summarize.js --title "Testes do frontend" \
             --suite "Unitários=test-reports/unit.xml" \
-            --suite "Ponta a ponta=test-reports/e2e.xml" >> "${GITHUB_STEP_SUMMARY}"
+            --suite "Ponta a ponta=test-reports/e2e.xml" \
+            --frontend-coverage coverage/all/coverage-summary.json >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Upload frontend test report
         if: always()
@@ -152,6 +152,7 @@ jobs:
           path: |
             frontend/test-reports
             frontend/playwright-report
+            frontend/coverage/all
           retention-days: 14
           if-no-files-found: warn
 
