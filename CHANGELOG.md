@@ -21,6 +21,12 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 - Documentação da Segunda Unidade revisada: modelo de dados, guias de execução, visão, concorrência, segurança e privacidade, manual, DAST, estratégia de testes, README e `.env.example`.
 - Guia de Segurança e Privacidade: seção "Troca da senha local" com o procedimento (`SYSTEM_ADMIN_PASSWORD` e reinício), o encerramento das sessões, as regras de tamanho, a decisão de não haver troca pela própria pessoa e os testes que provam cada comportamento.
 
+## [v8.8.7] - 2026-12-11
+
+### Changed
+
+- Ferramentas de build e CI: plugin Spotless 8.10.3 → 8.12.0, `docker/setup-qemu-action` 3 → 4.4.0 e `docker/login-action` 3 → 4.8.0 (SHAs fixados). O `google-java-format` fica fixo em 1.36.1: o padrão do Spotless 8.12.0 é mais novo e reformataria 21 arquivos Java sem relação com a atualização.
+
 ## [v8.8.6] - 2026-12-10
 
 ### Changed

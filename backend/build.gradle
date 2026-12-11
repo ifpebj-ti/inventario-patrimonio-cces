@@ -2,7 +2,7 @@ plugins {
     id 'java'
     id 'org.springframework.boot' version '4.1.2'
     id 'io.spring.dependency-management' version '1.1.7'
-    id 'com.diffplug.spotless' version '8.10.3'
+    id 'com.diffplug.spotless' version '8.12.0'
     id 'jacoco'
 }
 
@@ -120,6 +120,8 @@ tasks.named('check') {
 spotless {
     java {
         target 'src/**/*.java'
-        googleJavaFormat()
+        // Versão fixa: o padrão do Spotless 8.12.0 é mais novo e reformataria o código sem relação com a
+        // atualização do plugin.
+        googleJavaFormat('1.36.1')
     }
 }
