@@ -13,12 +13,18 @@ const errorSchema = z.object({
 })
 
 export class SpreadsheetRequestError extends Error {
+  // Campos declarados fora do construtor: os testes unitários rodam o TypeScript direto no Node.
+  readonly errors: SpreadsheetError[]
+  readonly report: ImportReport | null
+
   constructor(
     message: string,
-    readonly errors: SpreadsheetError[] = [],
-    readonly report: ImportReport | null = null,
+    errors: SpreadsheetError[] = [],
+    report: ImportReport | null = null,
   ) {
     super(message)
+    this.errors = errors
+    this.report = report
     this.name = 'SpreadsheetRequestError'
   }
 }
