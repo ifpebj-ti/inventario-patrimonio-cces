@@ -27,6 +27,8 @@ export default defineConfig({
     env: {
       PLAYWRIGHT_TEST: '1',
       NEXT_PUBLIC_API_URL: 'http://127.0.0.1:18080',
+      // Client id falso: os testes simulam o script do Google (google-login.spec.ts).
+      NEXT_PUBLIC_GOOGLE_CLIENT_ID: 'test-client-id',
     },
   },
 })
