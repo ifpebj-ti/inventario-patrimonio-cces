@@ -49,7 +49,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: image-backfill
+  # Um grupo por tag: varias podem aguardar aprovacao sem uma cancelar a outra.
+  group: image-backfill-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
