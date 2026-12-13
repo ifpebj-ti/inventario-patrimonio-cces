@@ -2,10 +2,12 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const { SourceMap } = require("node:module");
 
 const root = path.resolve(__dirname, "../../..");
 const read = (file) => readFileSync(path.join(root, file), "utf8").replace(/\r\n/g, "\n");
 const { checkThresholds } = require("../../../frontend/tests/coverage-tools/gate.cjs");
+const { identitySourceMap } = require("../../../frontend/tests/coverage-tools/source-map.cjs");
 
 const summary = (lines, branches) => ({ total: { lines: { pct: lines }, branches: { pct: branches } } });
 
@@ -40,4 +42,19 @@ test("todos os specs usam a fixture que coleta a cobertura", () => {
     const spec = read(`${dir}/${name}`);
     assert.doesNotMatch(spec, /import \{[^}]*\btest\b[^}]*\} from '@playwright\/test'/, name);
   }
+});
+
+test("o mapa dos testes unitarios aponta cada posicao para ela mesma no original", () => {
+  // Linhas longas (VLQ com continuacao), vazias e com CRLF.
+  const content = `const a: number = 1\r\n\r\n${"x".repeat(80)}\nfim`;
+  const payload = identitySourceMap("file:///x.ts", content);
+  const map = new SourceMap(payload);
+
+  assert.deepEqual(payload.sourcesContent, [content]);
+  content.split("\n").forEach((text, line) => {
+    for (let column = 0; column < text.length; column += 1) {
+      const entry = map.findEntry(line, column);
+      assert.deepEqual([entry.originalLine, entry.originalColumn], [line, column]);
+    }
+  });
 });
