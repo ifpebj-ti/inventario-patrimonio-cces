@@ -253,7 +253,6 @@ export function SidebarNav() {
       )}
 
       {!access.loading &&
-        !access.error &&
         [
           {
             href: '/sectors',

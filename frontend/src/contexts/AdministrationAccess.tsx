@@ -20,7 +20,6 @@ type Access = Capabilities & {
   sectorIds: number[]
   // Cargo e permissões do usuário em cada setor.
   allocations: Allocation[]
-  error: string | null
   refresh: () => Promise<void>
 }
 
@@ -30,7 +29,6 @@ const blocked = {
   sectorIds: [] as number[],
   allocations: [] as Allocation[],
   ...capabilitiesOf({ administrator: false, allocations: [] }),
-  error: null as string | null,
 }
 
 export const AdministrationAccessProvider = ({
@@ -54,7 +52,6 @@ export const AdministrationAccessProvider = ({
         administrator: !!sessionUser.administrator,
         allocations,
       }),
-      error: null,
     })
   }, [])
 
