@@ -5,6 +5,8 @@ const path = require('node:path')
 const { fileURLToPath } = require('node:url')
 const ts = require('typescript')
 
+const { identitySourceMap } = require('./source-map.cjs')
+
 const root = path.resolve(__dirname, '../..')
 
 // Os source maps do Turbopack trazem o app como "src/..." e as bibliotecas como "node_modules/..."
@@ -33,14 +35,18 @@ module.exports = {
       ? isAppSource(fileURLToPath(entry.url))
       : entry.url.includes('/_next/static/') &&
         Boolean(entry.source?.includes('//# sourceMappingURL=')),
-  // O Node executa o TypeScript sem os tipos, trocando-os por espacos: as posicoes se mantem.
+  // O Node executa o TypeScript sem os tipos, trocando-os por espacos: as posicoes se mantem. O
+  // mapa identidade faz a cobertura dele cair no mesmo arquivo (caminho + conteudo original) que o
+  // navegador mapeia; sem isso, um dos dois sobrescreve o outro no relatorio.
   onEntry: (entry) => {
     if (
       entry.url.startsWith('file:') &&
       entry.url.endsWith('.ts') &&
       !entry.empty
     ) {
-      entry.source = stripTypeScriptTypes(entry.source, { mode: 'strip' })
+      const original = entry.source
+      entry.source = stripTypeScriptTypes(original, { mode: 'strip' })
+      entry.sourceMap = identitySourceMap(entry.url, original)
     }
   },
   sourceFilter: isAppSource,

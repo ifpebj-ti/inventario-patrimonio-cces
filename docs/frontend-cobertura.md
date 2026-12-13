@@ -1,13 +1,24 @@
-# Cobertura do frontend: como medir e como chegar a 90%
+# Cobertura do frontend: como medir e manter em 90%
 
-## Situação em 11/12/2026
+## Situação em 13/12/2026
 
-| Métrica | Hoje | Meta | Falta cobrir |
+| Métrica | 11/12/2026 | 13/12/2026 | Meta |
 | --- | --- | --- | --- |
-| Linhas | 84,9% (2.668 de 3.143) | 90% | cerca de 160 linhas |
-| Ramos | 74,6% (1.737 de 2.329) | 90% | cerca de 360 ramos |
+| Linhas | 84,9% (2.668 de 3.143) | 95,6% (2.881 de 3.012) | 90% |
+| Ramos | 74,6% (1.737 de 2.329) | 90,0% (2.054 de 2.282) | 90% |
 
-O trabalho que resta é principalmente de **ramos**: telas que já são testadas no caminho feliz, mas não nos erros, nos estados vazios e nas permissões negadas.
+O gate da CI está travado em 90% de linhas e 90% de ramos. Os valores podem variar em poucas unidades entre Windows e Linux; o que vale é o relatório da CI.
+
+O que levou de 74,6% a 90% de ramos:
+
+- testes dos erros, estados vazios e permissões negadas nas telas, com API simulada (`tests/e2e/mock-api.ts`);
+- testes do login com Google, com o script do provedor simulado, e da leitura pela câmera falsa do Chromium;
+- correção da medição (abaixo);
+- remoção de código sem uso: componentes que ninguém importava, ramos da trilha de navegação para rotas que não existem e o estado `error` do contexto de acesso, que nunca era preenchido.
+
+## Correção da medição
+
+Até 13/12/2026, quando o mesmo arquivo era executado pelos testes unitários (Node) e pelo navegador, um resultado sobrescrevia o outro no relatório, e a cobertura unitária se perdia. O Node entrega o arquivo já sem os tipos, então o identificador (caminho e conteúdo) diferia do que o navegador calcula pelo source map. `tests/coverage-tools/source-map.cjs` gera um source map identidade para o TypeScript original, e os dois passam a ser somados. Um teste em `npm run test:github` confere o mapa.
 
 ## Como medir
 
@@ -15,7 +26,7 @@ O trabalho que resta é principalmente de **ramos**: telas que já são testadas
 cd frontend
 npm ci
 npx playwright install chromium    # só na primeira vez
-npm run test:coverage:all          # cerca de 8 minutos
+npm run test:coverage:all          # cerca de 13 minutos
 ```
 
 Abra `frontend/coverage/all/index.html`: ele mostra, linha a linha, o que não foi executado e qual lado de cada `if` ficou de fora.
@@ -37,34 +48,12 @@ npm run test:coverage:all -- item-notes.spec.ts
 
 **Spec novo:** importe `test` e `expect` de `./fixtures`, não de `@playwright/test`. Um teste dos scripts (`npm run test:github`) reprova se algum spec esquecer.
 
-## O gate em catraca
+## O gate
 
-O PR falha se a cobertura cair abaixo do piso (hoje 84% de linhas e 74% de ramos). Ao adicionar testes, **suba o piso no mesmo PR** para o valor novo arredondado para baixo, até chegar a 90 nos dois. Não baixe o piso para o check passar.
-
-## Onde estão as lacunas
-
-Ordenado por ganho. Some os itens de cima para baixo até passar de 90%.
-
-| Prioridade | Arquivo (em `src/`) | Ramos cobertos | O que testar |
-| --- | --- | --- | --- |
-| 1 | `components/organisms/barcodeQrScannerModal` | 29 de 55 | Código não encontrado, falha ao abrir a câmera, digitação manual, fechar o modal |
-| 2 | `app/(authenticated)/inventory/[id]/page.tsx` | 94 de 123 | Erros 403, 404 e 409, inventário sem itens, finalizado, sem permissão de gestão |
-| 3 | `components/organisms/itemDetailDrawer` | 77 de 106 | Item não localizado, erro ao salvar, campos vazios, perfil de consulta |
-| 4 | `app/(authenticated)/inventory/[id]/item/[itemId]/page.tsx` | 71 de 97 | Item inexistente, validação recusada, auditoria vazia |
-| 5 | `components/organisms/table` | 161 de 189 | Filtros sem resultado, paginação nas bordas, ações escondidas por permissão |
-| 6 | `components/organisms/modalObservation` | 24 de 49 | Adicionar, editar e remover observação, erro do servidor |
-| 7 | `components/organisms/sidebar/sidebarItem.tsx` | 0 de 23 | Nenhum arquivo o importa: remover o arquivo |
-| 8 | `components/organisms/editInventoryModal` | 31 de 51 | Validação do formulário e erros ao salvar |
-| 9 | `components/organisms/administration/sectorRoomsSheet.tsx` | 40 de 60 | Nome de sala repetido, exclusão recusada, lista vazia |
-| 10 | `components/organisms/sidebar/index.tsx` | 21 de 38 | Menu em tela pequena e itens por perfil |
-| 11 | `services/auth.ts` e `services/item.ts` | 0 de 13 e 17 de 32 | Respostas de erro da API; dá para fazer em teste unitário ou com `page.route` devolvendo erro |
-| 12 | `contexts/InventoryContext.tsx` | 4 de 16 | Falha ao carregar a lista |
-| 13 | `components/organisms/administration/sectorMembersSheet.tsx` | 43 de 58 | Alocação recusada e setor sem membros |
-
-Em 11/12/2026 nenhum arquivo importava `components/ui/accordion`, `tabs`, `progress`, `separator`, `skeleton` nem `commons/utils/truncateFileName.ts`, e todos contam como 0%. Removê-los aumenta o número sem esconder nada.
+O PR falha se a cobertura de linhas ou de ramos cair abaixo de 90%. Não baixe o piso para o check passar: escreva o teste que falta ou remova o código sem uso.
 
 ## Limitações
 
-- A medição é feita no navegador. O que só roda no servidor do Next (`app/layout.tsx`, `app/page.tsx`, `app/(authenticated)/layout.tsx`) aparece com 0%.
+- A medição é feita no navegador. O que só roda no servidor do Next aparece com 0%.
 - Os testes de tela usam API simulada: cobertura alta não prova que o front e o back concordam no contrato.
-- Quando o mesmo arquivo é executado pelo Node e pelo navegador, os totais podem variar em poucas unidades.
+- A folga sobre os 90% de ramos é pequena: uma tela nova sem testes de erro já reprova o gate.

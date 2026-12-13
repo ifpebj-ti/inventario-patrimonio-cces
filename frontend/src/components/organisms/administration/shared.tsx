@@ -65,8 +65,7 @@ export const AccessGate = ({
     : users
       ? access.canManageUsers
       : access.canReadSectors
-  const shouldRedirect =
-    redirectToHome && !access.loading && !access.error && !allowed
+  const shouldRedirect = redirectToHome && !access.loading && !allowed
   useEffect(() => {
     if (shouldRedirect) router.replace(home)
   }, [shouldRedirect, home, router])
@@ -76,17 +75,6 @@ export const AccessGate = ({
       <p role="status" className="p-6">
         Verificando acesso...
       </p>
-    )
-  if (access.error)
-    return (
-      <div className="p-6">
-        <ErrorNotice
-          message={access.error}
-          retry={() => {
-            access.refresh()
-          }}
-        />
-      </div>
     )
   if (!allowed)
     return (

@@ -30,6 +30,20 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 - Documentação da Segunda Unidade revisada: modelo de dados, guias de execução, visão, concorrência, segurança e privacidade, manual, DAST, estratégia de testes, README e `.env.example`.
 - Guia de Segurança e Privacidade: seção "Troca da senha local" com o procedimento (`SYSTEM_ADMIN_PASSWORD` e reinício), o encerramento das sessões, as regras de tamanho, a decisão de não haver troca pela própria pessoa e os testes que provam cada comportamento.
 
+## [v8.8.14] - 2026-12-13
+
+### Changed
+
+- Testes (frontend): a cobertura sobe de 84,9% para 95,6% das linhas e de 74,6% para 90,0% dos ramos, e o gate da CI passa a exigir 90% nos dois.
+
+### Fixed
+
+- A cobertura dos testes unitários deixa de ser descartada para os arquivos que o navegador também executa.
+
+### Removed
+
+- Código sem uso no frontend: componentes que ninguém importava, ramos da trilha de navegação para rotas inexistentes e o estado de erro do contexto de acesso, que nunca era preenchido. O comportamento das telas não muda.
+
 ## [v8.8.13] - 2026-12-11
 
 ### Added

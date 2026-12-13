@@ -24,53 +24,13 @@ export interface BreadcrumbItem {
   isHome?: boolean
 }
 
-export interface BreadcrumbProps {
-  showBackButton?: boolean
-  className?: string
-  onBack?: () => void
-}
-
 const ROUTE_LABELS: Record<string, string> = {
   sectors: 'Setores',
   users: 'Usuários',
   roles: 'Cargos e permissões',
-  dashboard: 'Início',
-  inicio: 'Início',
-  inventory: 'Inventários',
-  inventarios: 'Inventários',
-  item: 'Item',
-  itens: 'Itens',
-  novo: 'Novo',
-  new: 'Novo',
-  edit: 'Editar',
-  editar: 'Editar',
 }
 
-function formatSegmentLabel(segment: string): string {
-  const normalized = segment.toLowerCase()
-  if (ROUTE_LABELS[normalized]) {
-    return ROUTE_LABELS[normalized]
-  }
-
-  // Se for numérico
-  if (/^\d+$/.test(segment)) {
-    return `#${segment}`
-  }
-
-  // Decodifica URI e formata capitalizado
-  try {
-    const decoded = decodeURIComponent(segment).replace(/[-_]/g, ' ')
-    return decoded.charAt(0).toUpperCase() + decoded.slice(1)
-  } catch {
-    return segment
-  }
-}
-
-export function Breadcrumb({
-  showBackButton = true,
-  className = '',
-  onBack,
-}: BreadcrumbProps) {
+export function Breadcrumb() {
   const pathname = usePathname()
   const router = useRouter()
   const { inventories } = useInventory()
@@ -78,15 +38,7 @@ export function Breadcrumb({
   const hasDashboard = !!user?.administrator
 
   const cleanPath = (pathname || '').replace(/\/+$/, '')
-  const isDashboard = cleanPath === '' || cleanPath === '/dashboard'
-
-  const handleBack = () => {
-    if (onBack) {
-      onBack()
-    } else {
-      router.back()
-    }
-  }
+  const isDashboard = cleanPath === '/dashboard'
 
   // Monta a trilha dinâmica de navegação (breadcrumbs)
   const items: BreadcrumbItem[] = []
@@ -109,87 +61,53 @@ export function Breadcrumb({
       })
     }
 
-    const rawSegments = cleanPath.split('/').filter(Boolean)
+    const [section, inventoryId, , itemId] = cleanPath
+      .split('/')
+      .filter(Boolean)
 
-    if (rawSegments[0] === 'inventory' || rawSegments[0] === 'inventarios') {
-      const isOnlyInventory = rawSegments.length === 1
+    if (section === 'inventory') {
       items.push({
         label: 'Inventários',
         href: '/inventory',
-        isCurrent: isOnlyInventory,
+        isCurrent: !inventoryId,
       })
 
-      if (rawSegments.length >= 2) {
-        const inventoryId = rawSegments[1]
-        const isInventoryPage = rawSegments.length === 2
-
-        const matchingInventory = inventories.find(
+      if (inventoryId) {
+        const name = inventories.find(
           (inv) => String(inv.id) === inventoryId,
-        )
-        const inventoryLabel = matchingInventory?.name?.trim()
-          ? matchingInventory.name
-          : `Inventário #${inventoryId}`
-
+        )?.name
         items.push({
-          label: inventoryLabel,
+          label: name?.trim() ? name : `Inventário #${inventoryId}`,
           href: `/inventory/${inventoryId}`,
-          isCurrent: isInventoryPage,
+          isCurrent: !itemId,
         })
+      }
 
-        // Se estiver navegando em detalhes do item: /inventory/[id]/item/[itemId]
-        if (rawSegments.length >= 4 && rawSegments[2] === 'item') {
-          const itemId = rawSegments[3]
-          items.push({
-            label: `Item #${itemId}`,
-            href: `/inventory/${inventoryId}/item/${itemId}`,
-            isCurrent: true,
-          })
-        } else if (rawSegments.length === 3 && rawSegments[2] === 'item') {
-          items.push({
-            label: 'Itens',
-            href: `/inventory/${inventoryId}`,
-            isCurrent: true,
-          })
-        } else if (rawSegments.length > 2) {
-          // Outras subrotas arbitrárias em inventory/[id]/*
-          for (let i = 2; i < rawSegments.length; i++) {
-            const seg = rawSegments[i]
-            const isLast = i === rawSegments.length - 1
-            const subPath = `/${rawSegments.slice(0, i + 1).join('/')}`
-            items.push({
-              label: formatSegmentLabel(seg),
-              href: subPath,
-              isCurrent: isLast,
-            })
-          }
-        }
+      // Detalhe do item: /inventory/[id]/item/[itemId]
+      if (itemId) {
+        items.push({
+          label: `Item #${itemId}`,
+          href: `/inventory/${inventoryId}/item/${itemId}`,
+          isCurrent: true,
+        })
       }
     } else {
-      // Rotas genéricas que possam existir no fluxo autenticado
-      let accumulatedPath = ''
-      rawSegments.forEach((seg, idx) => {
-        if (seg === 'dashboard') return
-        accumulatedPath += `/${seg}`
-        const isLast = idx === rawSegments.length - 1
-        items.push({
-          label: formatSegmentLabel(seg),
-          href: accumulatedPath,
-          isCurrent: isLast,
-        })
+      items.push({
+        label: ROUTE_LABELS[section] ?? section,
+        href: cleanPath,
+        isCurrent: true,
       })
     }
   }
 
   return (
-    <div
-      className={`flex items-center gap-2 sm:gap-3 min-w-0 flex-1 ${className}`}
-    >
+    <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
       {/* Botão de voltar: exibido quando não estiver na raiz do sistema */}
-      {showBackButton && !isDashboard && (
+      {!isDashboard && (
         <UiButton
           variant="ghost"
           size="icon"
-          onClick={handleBack}
+          onClick={() => router.back()}
           type="button"
           aria-label="Voltar para a página anterior"
           title="Voltar para a página anterior"
