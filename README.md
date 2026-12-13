@@ -17,6 +17,8 @@
 [![Cobertura de ramos do frontend](https://img.shields.io/endpoint?style=flat-square&url=https%3A%2F%2Fraw.githubusercontent.com%2Fifpebj-ti%2Finventario-patrimonio-cces%2Fbadges%2Fcoverage-frontend-branches.json)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/releases/latest)
 [![Vulnerabilidades](https://img.shields.io/endpoint?style=flat-square&url=https%3A%2F%2Fraw.githubusercontent.com%2Fifpebj-ti%2Finventario-patrimonio-cces%2Fbadges%2Fsecurity-alerts.json)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/security/code-scanning)
 [![DAST](https://img.shields.io/github/actions/workflow/status/ifpebj-ti/inventario-patrimonio-cces/dast.yml?branch=main&event=schedule&label=DAST&style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/actions/workflows/dast.yml)
+[![Maintainability](https://img.shields.io/badge/maintainability-Excellent-brightgreen?style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/security/quality)
+[![Reliability](https://img.shields.io/badge/reliability-Excellent-brightgreen?style=flat-square)](https://github.com/ifpebj-ti/inventario-patrimonio-cces/security/quality)
 
 **Inventarium** é uma aplicação web para o inventário patrimonial do IFPE, desenvolvida como projeto acadêmico. Este monorepo reúne a API, a aplicação web, a infraestrutura e a documentação. Está no ar em <https://inventariumifpe.me>.
 
