@@ -188,10 +188,10 @@ O `Test report` roda logo após o merge em `main`, sem bloquear o deploy. Mais d
 | Meta da Unidade 1 | Pelo menos 70% |
 | Meta da Unidade 2 | Acima de 90% (o backend atende em linhas e em ramos, e o gate impede que caia abaixo disso) |
 | Selos no README | Linhas e ramos do backend, atualizados a cada release |
-| Frontend (todo o `frontend/src`, 116 arquivos), medido em 11/12/2026 | **84,9%** das linhas e **74,6%** dos ramos (unitários e telas juntos) |
-| Gate do frontend | Piso de 84% de linhas e 74% de ramos (`frontend/tests/coverage-tools/thresholds.json`), que sobe com os testes novos até 90% |
+| Frontend (todo o `frontend/src`), medido em 13/12/2026 | **95,6%** das linhas e **90,0%** dos ramos (unitários e telas juntos) |
+| Gate do frontend | 90% de linhas e 90% de ramos (`frontend/tests/coverage-tools/thresholds.json`) |
 
-O frontend é medido no navegador (cobertura V8 do Chromium durante o Playwright) somado aos testes unitários, com `monocart-coverage-reports`. Todo arquivo de `src` entra na conta, inclusive o que nenhum teste carrega. Para ver: `npm run test:coverage:all` em `frontend/` (Node 22 ou superior) e abrir `frontend/coverage/all/index.html`. As lacunas e o caminho até os 90% estão em [cobertura do frontend](https://github.com/ifpebj-ti/inventario-patrimonio-cces/blob/main/docs/frontend-cobertura.md).
+O frontend é medido no navegador (cobertura V8 do Chromium durante o Playwright) somado aos testes unitários, com `monocart-coverage-reports`. Todo arquivo de `src` entra na conta, inclusive o que nenhum teste carrega. Para ver: `npm run test:coverage:all` em `frontend/` (Node 22 ou superior) e abrir `frontend/coverage/all/index.html`. Como medir e manter os 90% está em [cobertura do frontend](https://github.com/ifpebj-ti/inventario-patrimonio-cces/blob/main/docs/frontend-cobertura.md).
 
 Para ver por pacote e por classe: `backend/build/reports/jacoco/test/html/index.html` depois de `gradlew test`.
 
@@ -248,7 +248,7 @@ Quem altera comportamento escreve ou atualiza o teste no mesmo PR; PR sem teste 
 | Lacuna | Situação |
 | --- | --- |
 | Integração frontend + backend | Os E2E do frontend usam API simulada: erro de contrato entre as duas pontas pode passar. Exemplo real, já corrigido (#397): a API devolve o preço como texto formatado (`R$ 3.500,00`) e a tela o tratava como número; os mocks usavam número, e os testes passavam |
-| Cobertura do frontend | Abaixo da meta de 90% (84,9% das linhas, 74,6% dos ramos). Código que só roda no servidor do Next (como `app/layout.tsx`) aparece com 0%, porque a medição é feita no navegador |
+| Cobertura do frontend | Acima da meta de 90%, com folga pequena em ramos. Código que só roda no servidor do Next aparece com 0%, porque a medição é feita no navegador |
 | Câmera e Login com Google | Só verificados manualmente em produção |
 | Exportação e fórmulas | A planilha é XLSX com células de texto (Apache POI), então valores começando por `=` não viram fórmula; não há teste que prove isso |
 | Testes de carga | Um gerador, um usuário e só operações sem gravação; o ponto de ruptura não foi atingido ([relatório](./Relatorio-de-Testes-de-Carga)) |
@@ -264,4 +264,5 @@ Quem altera comportamento escreve ou atualiza o teste no mesmo PR; PR sem teste 
 | 2.1 | 2026-12-08 | Execução dos testes de carga em produção e link para o relatório. |
 | 2.2 | 2026-12-11 | Gate do backend em 90% de linhas e de ramos; selo de cobertura de ramos. |
 | 2.3 | 2026-12-11 | Cobertura do frontend inteiro (unitários e telas), com gate em catraca e selos. |
+| 2.4 | 2026-12-13 | Frontend acima de 90% em linhas e ramos, gate em 90/90 e correção da soma entre testes unitários e de tela. |
 | 2.4 | 2026-12-11 | ESLint, Spotless, testes do frontend e ZAP passam a bloquear o merge. |

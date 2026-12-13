@@ -50,5 +50,5 @@ Cada entrega segue o mesmo caminho: issue, branch, pull request com `Closes #N`,
 
 ## Limitações conhecidas
 
-- O frontend ainda não chegou a 90% de cobertura; o gate impede que o número caia e o caminho está em [cobertura do frontend](https://github.com/ifpebj-ti/inventario-patrimonio-cces/blob/main/docs/frontend-cobertura.md).
+- A cobertura do frontend passa de 90% em linhas e em ramos (gate em 90/90, ver [cobertura do frontend](https://github.com/ifpebj-ti/inventario-patrimonio-cces/blob/main/docs/frontend-cobertura.md)), com folga pequena em ramos e API simulada nos testes de tela.
 - Os testes de tela usam API simulada.
