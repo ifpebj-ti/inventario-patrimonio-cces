@@ -19,6 +19,7 @@ Cada entrega segue o mesmo caminho: issue, branch, pull request com `Closes #N`,
 | Cobertura do frontend inteiro (linhas e ramos, com gate) | Selos do README e [Estratégia de Testes](./Estrategia-de-Testes), seção 11 |
 | Testes de integração reais na CI | Backend com PostgreSQL em Testcontainers, no check `Backend format and tests` |
 | Relatório de testes de cada versão | Anexos `test-report-vX.Y.Z.zip` e `.md` nas [releases](https://github.com/ifpebj-ti/inventario-patrimonio-cces/releases) |
+| GitHub Code Quality: Maintainability **Excellent** e Reliability **Excellent** (conferido em 13/12/2026) | Selos do README e [Code Quality](https://github.com/ifpebj-ti/inventario-patrimonio-cces/security/quality), visível para quem tem acesso ao repositório. Os selos são estáticos: a API não expõe as notas |
 | Checks obrigatórios para o merge | [Estratégia de Testes](./Estrategia-de-Testes), seção 8, e o ruleset `Protect main` |
 
 ## Segurança

@@ -6,6 +6,11 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 ## [Unreleased]
 
+### Fixed
+
+- CI: o backfill de imagens passa a ter uma fila por tag; antes, disparar uma tag cancelava a que estava na fila.
+- Documentação: selos e evidência das notas do GitHub Code Quality (Maintainability e Reliability).
+
 ### Changed
 
 - CI: ESLint e Spotless deixam de ser informativos, e os testes do frontend, o ESLint e o scan ativo do ZAP passam a ser checks obrigatórios do ruleset da `main`. O `dast.yml` passa a rodar em todo PR e decide no job se precisa escanear.
