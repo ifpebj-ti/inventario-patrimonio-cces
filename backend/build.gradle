@@ -45,7 +45,7 @@ dependencies {
 
     // Leitura de arquivos Excel (xlxs e xlsx)
     implementation 'org.apache.poi:poi:5.5.1'
-    implementation 'org.apache.poi:poi-ooxml:5.5.1'
+    implementation 'org.apache.poi:poi-ooxml:6.0.0'
 
     // Lib usada para gerar Qr Code
     implementation("com.google.zxing:core:3.5.4")
