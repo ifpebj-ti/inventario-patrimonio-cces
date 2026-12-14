@@ -23,7 +23,7 @@
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "date-fns": "^4.4.0",
-    "framer-motion": "^12.19.1",
+    "framer-motion": "^15.0.1",
     "html5-qrcode": "^2.3.8",
     "lucide-react": "^0.518.0",
     "next": "16.5.0",
