@@ -6,29 +6,20 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 ## [Unreleased]
 
-### Fixed
-
-- CI: o backfill de imagens passa a ter uma fila por tag; antes, disparar uma tag cancelava a que estava na fila.
-- Documentação: selos e evidência das notas do GitHub Code Quality (Maintainability e Reliability).
+## [v8.8.15] - 2026-12-15
 
 ### Changed
 
-- CI: ESLint e Spotless deixam de ser informativos, e os testes do frontend, o ESLint e o scan ativo do ZAP passam a ser checks obrigatórios do ruleset da `main`. O `dast.yml` passa a rodar em todo PR e decide no job se precisa escanear.
+- Dependências (frontend), no lugar dos PRs #427 e #429 do Dependabot: `@tanstack/react-query` 5.108.6, `html5-qrcode` 2.3.9, `radix-ui` 1.8.3, `react-hook-form` 7.93.0 e `lucide-react` 1.88.0.
+- Dependências (backend), PR #432: driver `postgresql` 42.7.14 → 42.7.15.
+- CI, PRs #436, #437 e #438: `docker/setup-buildx-action` 4.4.1, `actions/setup-node` 7.2.0 e `github/codeql-action/upload-sarif` 4.39.5 (SHAs fixados).
+- Dependabot: ficam adiadas `@tanstack/react-table` 9, `framer-motion` 15, `poi-ooxml` 6, `openpdf` 4, Spring Boot 4.2.0 e `@types/cookie` 1.0, com o motivo na Esteira de CI/CD.
+- Notas de release passam a citar o PR e a issue entregues.
 
-### Added
+### Fixed
 
-- CI: workflow manual `Backfill container images`, que reconstrói no GHCR a imagem de uma tag publicada sem ela (as 12 tags listadas na Esteira de CI/CD). Não publica `latest`, não sobrescreve tag existente e passa pelos scans do Trivy.
-
-### Added
-
-- Testes (backend): a cobertura de ramos do JaCoCo sobe de 82,9% para 92,2% (linhas, 96,4%), com 52 testes novos para o parser de CSV, o login com Google, o filtro de sessão, o `JWTProvider`, os limitadores, os DTOs e a validação de cargos e setores. Nenhum código de produção foi alterado.
-- Testes (frontend): `npm run test:coverage` mede os testes unitários (100% das linhas e 98,1% dos ramos dos 7 módulos de regra pura que eles importam) e grava `coverage/lcov.info`. Telas e componentes, exercitados só pelo Playwright, seguem sem medição.
-
-### Documentation
-
-- Relatório dos testes de carga em produção (gráficos e alertas), requisito de desempenho RNF-11 e diagramas C4 com o Load Balancer e o WAF.
-- Documentação da Segunda Unidade revisada: modelo de dados, guias de execução, visão, concorrência, segurança e privacidade, manual, DAST, estratégia de testes, README e `.env.example`.
-- Guia de Segurança e Privacidade: seção "Troca da senha local" com o procedimento (`SYSTEM_ADMIN_PASSWORD` e reinício), o encerramento das sessões, as regras de tamanho, a decisão de não haver troca pela própria pessoa e os testes que provam cada comportamento.
+- CI: o backfill de imagens constrói só a imagem que falta na tag.
+- Testes (frontend): restaurados os testes de validação sobrescritos.
 
 ## [v8.8.14] - 2026-12-13
 
@@ -39,6 +30,8 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 ### Fixed
 
 - A cobertura dos testes unitários deixa de ser descartada para os arquivos que o navegador também executa.
+- CI: o backfill de imagens passa a ter uma fila por tag; antes, disparar uma tag cancelava a que estava na fila.
+- Documentação: selos e evidência das notas do GitHub Code Quality (Maintainability e Reliability).
 
 ### Removed
 
@@ -60,6 +53,7 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 ### Changed
 
 - Dependências (frontend), PR #341 do Dependabot: Next.js e `eslint-config-next` 16.4.5 → 16.5.0, React 19.3.0 → 19.3.1, axios 1.20.0 → 1.22.0, `@tanstack/react-query` 5.102.8 → 5.108.4, react-hook-form 7.87.0 → 7.92.0, Playwright 1.64.0 → 1.65.2 e demais atualizações menores do grupo.
+- CI: ESLint e Spotless deixam de ser informativos, e os testes do frontend, o ESLint e o scan ativo do ZAP passam a ser checks obrigatórios do ruleset da `main`. O `dast.yml` passa a rodar em todo PR e decide no job se precisa escanear.
 
 ## [v8.8.11] - 2026-12-11
 
@@ -103,6 +97,18 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 - Dependências (backend): Spring Boot 4.1.1 → 4.1.2, driver `postgresql` 42.7.13 → 42.7.14 e `java-jwt` 4.6.1 → 4.6.2. Os pins de segurança de Tomcat e Jackson saem do `build.gradle`: o Boot 4.1.2 já gerencia Tomcat 11.0.27 e Jackson 3.1.7 / 2.21.7, e o pin do Tomcat (11.0.26) passaria a rebaixar a versão. O pin do OpenTelemetry 1.67.0 continua, porque o Boot gerencia 1.62.0.
 - Ferramentas de build e CI: Gradle wrapper 8.14.6 → 9.9.3, `actions/setup-java` 4 → 6.3.0 e `hashicorp/setup-terraform` 3 → 4.0.1, com os SHAs fixados como no restante da esteira.
+
+### Added
+
+- CI: workflow manual `Backfill container images`, que reconstrói no GHCR a imagem de uma tag publicada sem ela (as 12 tags listadas na Esteira de CI/CD). Não publica `latest`, não sobrescreve tag existente e passa pelos scans do Trivy.
+- Testes (backend): a cobertura de ramos do JaCoCo sobe de 82,9% para 92,2% (linhas, 96,4%), com 52 testes novos para o parser de CSV, o login com Google, o filtro de sessão, o `JWTProvider`, os limitadores, os DTOs e a validação de cargos e setores. Nenhum código de produção foi alterado.
+- Testes (frontend): `npm run test:coverage` mede os testes unitários (100% das linhas e 98,1% dos ramos dos 7 módulos de regra pura que eles importam) e grava `coverage/lcov.info`. Telas e componentes, exercitados só pelo Playwright, seguem sem medição.
+
+### Documentation
+
+- Relatório dos testes de carga em produção (gráficos e alertas), requisito de desempenho RNF-11 e diagramas C4 com o Load Balancer e o WAF.
+- Documentação da Segunda Unidade revisada: modelo de dados, guias de execução, visão, concorrência, segurança e privacidade, manual, DAST, estratégia de testes, README e `.env.example`.
+- Guia de Segurança e Privacidade: seção "Troca da senha local" com o procedimento (`SYSTEM_ADMIN_PASSWORD` e reinício), o encerramento das sessões, as regras de tamanho, a decisão de não haver troca pela própria pessoa e os testes que provam cada comportamento.
 
 ## [v8.8.5] - 2026-12-08
 
