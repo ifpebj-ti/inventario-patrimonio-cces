@@ -31,6 +31,13 @@ Cada entrega segue o mesmo caminho: issue, branch, pull request com `Closes #N`,
 | DAST (OWASP ZAP) | [DAST com OWASP ZAP](./DAST-com-OWASP-ZAP) |
 | Segurança, privacidade e LGPD | [Guia de Segurança e Privacidade](./Guia-de-Seguranca-e-Privacidade) |
 
+## Dependências
+
+| Item | Evidência |
+| --- | --- |
+| Fila do Dependabot tratada | [PRs do Dependabot](https://github.com/ifpebj-ti/inventario-patrimonio-cces/pulls?q=is%3Apr+author%3Aapp%2Fdependabot) |
+| Atualizações adiadas e o motivo de cada uma | [Esteira de CI/CD](./Esteira-de-CI-CD), "Atualizações adiadas" |
+
 ## Infraestrutura e operação
 
 | Item | Evidência |
