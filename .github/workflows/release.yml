@@ -36,7 +36,7 @@ jobs:
         run: git fetch --tags --force
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -202,7 +202,7 @@ jobs:
           ref: ${{ needs.release.outputs.tag }}
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -336,7 +336,7 @@ jobs:
           ref: ${{ needs.release.outputs.tag }}
 
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -363,7 +363,7 @@ jobs:
 
       - name: Upload ZAP report to Code Scanning
         if: always() && hashFiles(format('zap-out/{0}.sarif', matrix.target.name)) != ''
-        uses: github/codeql-action/upload-sarif@9418214df1f2c4b8128c770156c409013b07d6b9 # v3
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: zap-out/${{ matrix.target.name }}.sarif
           category: zap-baseline-${{ matrix.target.name }}
