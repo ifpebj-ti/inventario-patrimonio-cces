@@ -2,6 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const {
+  getLinkedIssueNumbers,
   getReleaseOption,
   getSection,
   stripHtmlComments,
@@ -47,11 +48,12 @@ function main() {
   }
 
   const summary = getReleaseSummary(prBody, prTitle, prNumber);
+  const trace = getTraceLine(prNumber, prBody);
   const existingRelease = getExistingReleaseForPr(prNumber);
 
   if (existingRelease) {
     const tag = `v${existingRelease.version}`;
-    const releaseNotesPath = writeReleaseNotes(tag, releaseOption.heading, summary);
+    const releaseNotesPath = writeReleaseNotes(tag, releaseOption.heading, summary, trace);
 
     writeOutput("skip", "false");
     writeOutput("version", existingRelease.version);
@@ -66,7 +68,7 @@ function main() {
   const nextVersion = incrementVersion(currentVersion, releaseOption.key);
   const tag = `v${nextVersion}`;
 
-  const releaseNotesPath = writeReleaseNotes(tag, releaseOption.heading, summary);
+  const releaseNotesPath = writeReleaseNotes(tag, releaseOption.heading, summary, trace);
 
   writeOutput("skip", "false");
   writeOutput("version", nextVersion);
@@ -136,6 +138,17 @@ function normalizeMarkdownList(text) {
   return `- ${lines.join(" ")}`;
 }
 
+function getTraceLine(prNumber, prBody) {
+  if (!prNumber) {
+    return "";
+  }
+
+  const issues = getLinkedIssueNumbers(stripHtmlComments(prBody)).map((number) => `#${number}`);
+  const closes = issues.length > 0 ? ` Fecha ${issues.join(", ")}.` : "";
+
+  return `Entregue no PR #${prNumber}.${closes}`;
+}
+
 function getExistingReleaseForPr(prNumber) {
   if (!prNumber) {
     return null;
@@ -171,7 +184,7 @@ function getSemverTags() {
     .filter((tag) => /^v\d+\.\d+\.\d+$/.test(tag));
 }
 
-function writeReleaseNotes(tag, heading, summary) {
+function writeReleaseNotes(tag, heading, summary, trace) {
   if (!/^v\d+\.\d+\.\d+$/.test(tag)) {
     throw new Error(`Tag de release invalida: ${tag}`);
   }
@@ -182,7 +195,7 @@ function writeReleaseNotes(tag, heading, summary) {
 
   fs.writeFileSync(
     releaseNotesPath,
-    [`## ${tag}`, "", `### ${heading}`, "", summary, ""].join("\n"),
+    [`## ${tag}`, "", `### ${heading}`, "", summary, "", ...(trace ? [trace, ""] : [])].join("\n"),
   );
 
   return releaseNotesPath;
@@ -203,4 +216,8 @@ function writeOutput(name, value) {
   fs.appendFileSync(outputPath, `${name}=${value}\n`);
 }
 
-main();
+if (require.main === module) {
+  main();
+}
+
+module.exports = { getTraceLine, writeReleaseNotes };
