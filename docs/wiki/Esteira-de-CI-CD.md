@@ -88,6 +88,25 @@ sequenceDiagram
 
 PRs do Dependabot são dispensados da issue e do template; ao serem mergeados, o workflow de release os trata como `patch`.
 
+Como cada merge do bot gera uma release e um deploy, sem entrada no CHANGELOG, quando há vários PRs abertos o time reúne as atualizações aprovadas em um único PR próprio, com issue, CHANGELOG e uma só release. O Dependabot fecha sozinho os PRs cuja versão já chegou à `main`.
+
+As notas de cada release terminam com "Entregue no PR #N. Fecha #M.", gerado por `.github/scripts/release/prepare-release.js` a partir do corpo do PR.
+
+### Atualizações adiadas
+
+Decisão de 15/12/2026. As regras estão em `ignore` no `.github/dependabot.yml`.
+
+| Atualização | Motivo | Para retomar |
+| --- | --- | --- |
+| `@tanstack/react-table` 8 → 9 (#431) | O build do frontend quebra: `useReactTable` e os modelos de linha deixaram de existir | Reescrever `components/organisms/table` para a API nova |
+| `poi-ooxml` 5.5 → 6.0 (#434) | Os testes de exportação e envio de planilha falham | Adaptar o `SheetBuilderService` e validar os testes de planilha |
+| `openpdf` 1.3 → 4.0 (#435) | O `PDFBuilderService` não compila | Migrar os pacotes e a API do PDF |
+| Spring Boot 4.1.2 → 4.2.0 (#433) | Muda o tratamento dos cabeçalhos encaminhados, e a CI não cobre Nginx, Load Balancer e limite por IP | Validar o IP do cliente atrás do proxy antes de subir, ou esperar a 4.2.1 |
+| `framer-motion` 12 → 15 (#430) | Salta duas versões maiores sem teste específico da animação de página | Atualizar em PR próprio, conferindo a navegação no navegador |
+| `@types/cookie` 0.6 → 1.0 (#428) | A 1.0 é um pacote vazio, sem tipos: o `tsc` falha com `TS2688` e o `nookies` perde os tipos | Remover a dependência junto com a troca do `nookies`, ou quando o `cookie` usado trouxer os próprios tipos |
+
+Atualizações de segurança do Dependabot continuam sendo propostas mesmo para essas bibliotecas.
+
 ## Controles Aplicados no Pull Request
 
 Os checks aparecem separadamente na interface do GitHub porque cada job representa uma responsabilidade. Isso facilita identificar se uma falha veio de teste, segredo, dependência, imagem ou regra de processo.
@@ -247,3 +266,4 @@ O `Test report` roda em paralelo ao deploy e não o bloqueia, de propósito: os 
 | 1.8 | 2026-11-17 | Semgrep passa a ser bloqueante e a rodar em todo PR; actions fixadas por SHA, `cooldown` no Dependabot e `secrets` explícitos no workflow `Release`. |
 | 1.9 | 2026-12-05 | Build das imagens sem compilação sob QEMU e limite de tempo no job de build. |
 | 1.10 | 2026-12-05 | Resumo e artefatos de teste na CI e pacote de relatórios anexado a cada release. |
+| 1.11 | 2026-12-15 | Atualizações do Dependabot agrupadas, lista das adiadas e rastreio do PR nas notas de release. |
