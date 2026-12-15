@@ -17,6 +17,12 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    # Adiadas em 15/12/2026; o motivo de cada uma esta em docs/wiki/Esteira-de-CI-CD.md.
+    ignore:
+      - dependency-name: "@tanstack/react-table"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "framer-motion"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "gradle"
     directory: "/backend"
@@ -29,6 +35,14 @@ updates:
     open-pull-requests-limit: 5
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: "org.apache.poi:poi-ooxml"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "com.github.librepdf:openpdf"
+        update-types: ["version-update:semver-major"]
+      # So a 4.2.0: a 4.2.1 volta a ser proposta.
+      - dependency-name: "org.springframework.boot"
+        versions: ["4.2.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
