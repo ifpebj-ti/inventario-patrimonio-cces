@@ -6,6 +6,14 @@ O histórico é atualizado manualmente na própria pull request antes do merge e
 
 ## [Unreleased]
 
+## [v8.8.16] - 2026-12-15
+
+### Changed
+
+- Dependências (backend), no lugar dos PRs #441, #442 e #443 do Dependabot: `openpdf` 1.3.43 → 1.4.3, Spring Boot 4.1.2 → 4.1.3 e `springdoc-openapi` 3.2.0 → 3.2.1.
+- Dependências (frontend), PR #444: `next` e `eslint-config-next` 16.5.1, `@tanstack/react-query` 5.108.7, `framer-motion` 12.43.0, `lucide-react` 1.89.0 e `radix-ui` 1.8.4.
+- Dependabot: `poi` 6 (#445) fica adiada junto do `poi-ooxml` 6, para as duas bibliotecas não ficarem em versões diferentes.
+
 ## [v8.8.15] - 2026-12-15
 
 ### Changed
