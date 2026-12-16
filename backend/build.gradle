@@ -1,6 +1,6 @@
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '4.1.2'
+    id 'org.springframework.boot' version '4.1.3'
     id 'io.spring.dependency-management' version '1.1.7'
     id 'com.diffplug.spotless' version '8.12.0'
     id 'jacoco'
@@ -33,7 +33,7 @@ dependencies {
 
     // Documentação OpenAPI (Swagger UI em /swagger-ui.html, contrato em /v3/api-docs). A linha 3.x
     // do springdoc é a que suporta o Spring Boot 4.
-    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0'
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
 
     // Metricas no formato Prometheus (so na porta de gerenciamento) e traces OpenTelemetry (OTLP).
     implementation 'io.micrometer:micrometer-registry-prometheus'
@@ -52,7 +52,7 @@ dependencies {
     implementation("com.google.zxing:javase:3.5.4")
 
     // Dependência para gerar PDF
-    implementation 'com.github.librepdf:openpdf:1.3.43'
+    implementation 'com.github.librepdf:openpdf:1.4.3'
 
     // Enviar emails
     implementation 'org.springframework.boot:spring-boot-starter-mail'

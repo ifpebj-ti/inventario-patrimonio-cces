@@ -38,6 +38,9 @@ updates:
     cooldown:
       default-days: 7
     ignore:
+      # poi e poi-ooxml precisam ficar na mesma versao; adiadas juntas.
+      - dependency-name: "org.apache.poi:poi"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "org.apache.poi:poi-ooxml"
         update-types: ["version-update:semver-major"]
       - dependency-name: "com.github.librepdf:openpdf"
